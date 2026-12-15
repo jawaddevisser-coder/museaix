@@ -112,12 +112,93 @@ if (existsSync(genManifestPath)) {
 }
 
 if (existsSync(genGradlePath)) {
-  const gradle = readFileSync(genGradlePath, "utf8");
-  const patched = gradle.replace(
+  let gradle = readFileSync(genGradlePath, "utf8");
+  const original = gradle;
+  gradle = gradle.replace(
     'manifestPlaceholders["usesCleartextTraffic"] = "true"',
     'manifestPlaceholders["usesCleartextTraffic"] = "false"',
   );
-  if (patched !== gradle) {
-    writeFileSync(genGradlePath, patched);
+
+  // -------------------------------------------------------------------------
+  // MuseAIX release signing (Stage 3).
+  //
+  // The release keystore lives OUTSIDE this repository. The generated
+  // build.gradle.kts only contains the logic below, which reads a local
+  // keystore.properties file that is never committed:
+  //   1. $MUSEAIX_SIGNING_PROPERTIES, if set; otherwise
+  //   2. ../../../../../signing/keystore.properties relative to
+  //      src-tauri/gen/android/app (i.e. a signing/ folder next to the
+  //      app/ working tree).
+  // That properties file points at the keystore and at password files
+  // (storeFile, storePasswordFile, keyAlias, keyPasswordFile; paths are
+  // resolved relative to the properties file). Plain storePassword /
+  // keyPassword properties are also accepted for other setups, but the
+  // documented MuseAIX setup keeps passwords only in chmod-600 files.
+  // If no properties file exists the release build stays unsigned and
+  // Gradle logs a warning; nothing secret is ever written into the repo.
+  // See SIGNING.md. This patch is idempotent and survives
+  // `tauri android init` because this script is the beforeBuildCommand.
+  const SIGNING_MARKER = "// MuseAIX release signing (Stage 3)";
+  // Replace any previously appended block (it is always at EOF) so fixes
+  // to this patcher propagate without a fresh `tauri android init`.
+  const markerIndex = gradle.indexOf(`\n${SIGNING_MARKER}`);
+  if (markerIndex !== -1) {
+    gradle = gradle.slice(0, markerIndex);
+  }
+  {
+    gradle += `
+
+${SIGNING_MARKER}: read local keystore config outside the repo.
+val museaixSigningPropsFile =
+    System.getenv("MUSEAIX_SIGNING_PROPERTIES")?.takeIf { it.isNotBlank() }?.let { file(it) }
+        ?: file("../../../../../signing/keystore.properties")
+if (museaixSigningPropsFile.exists()) {
+    val museaixSigningProps = Properties().apply {
+        museaixSigningPropsFile.inputStream().use { load(it) }
+    }
+    fun museaixResolve(propName: String): java.io.File {
+        val value = museaixSigningProps.getProperty(propName)
+            ?: throw GradleException("MuseAIX signing: missing '$propName' in " + museaixSigningPropsFile)
+        // Note: Gradle's file() absolutizes relative paths against the
+        // project dir, so absoluteness is tested on the raw value and
+        // relative paths resolve against the properties file's folder.
+        return if (value.startsWith("/")) file(value)
+            else museaixSigningPropsFile.canonicalFile.parentFile.toPath()
+                .resolve(value).toFile()
+    }
+    fun museaixPassword(valueProp: String, fileProp: String): String {
+        museaixSigningProps.getProperty(valueProp)?.let { return it }
+        return museaixResolve(fileProp).readText().trim()
+    }
+    android {
+        signingConfigs {
+            create("release") {
+                storeFile = museaixResolve("storeFile")
+                storePassword = museaixPassword("storePassword", "storePasswordFile")
+                keyAlias = museaixSigningProps.getProperty("keyAlias")
+                    ?: throw GradleException("MuseAIX signing: missing 'keyAlias' in " + museaixSigningPropsFile)
+                keyPassword = museaixPassword("keyPassword", "keyPasswordFile")
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
+            }
+        }
+        buildTypes {
+            getByName("release") {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
+    }
+} else {
+    logger.lifecycle(
+        "MuseAIX: no signing properties at " + museaixSigningPropsFile +
+            " - release APK will be UNSIGNED. See SIGNING.md."
+    )
+}
+`;
+  }
+
+  if (gradle !== original) {
+    writeFileSync(genGradlePath, gradle);
   }
 }

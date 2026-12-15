@@ -18,6 +18,12 @@ src-tauri/plugins/account-session/ios/.build
 *.jks
 *.p12
 keystore.properties
+# MuseAIX release signing material must never be committed (see SIGNING.md).
+signing/
+**/signing/
+keystore-password*.txt
+*-keystore-password*
+*.keystore-password
 .wrangler/
 promo-video/
 
