@@ -27,7 +27,15 @@ use url::Url;
 
 pub const SYNC_BUNDLE_MAGIC: &str = "MAAM_SYNC";
 pub const SYNC_BUNDLE_VERSION: u32 = 1;
-pub const PBKDF2_ITERATIONS: u32 = 120_000;
+/// PBKDF2-HMAC-SHA256 iterations for newly encrypted sync data (S3).
+/// The bundle envelope stores its iteration count, so older bundles keep
+/// decrypting with their original count.
+pub const PBKDF2_ITERATIONS: u32 = 600_000;
+/// Iteration count used before security stage 1a. Event/blob envelopes do
+/// not store the count, so decryption falls back to this explicitly.
+pub const LEGACY_PBKDF2_ITERATIONS: u32 = 120_000;
+/// Minimum length for a newly set sync passphrase (S3).
+pub const MIN_NEW_SYNC_PASSPHRASE_CHARS: usize = 12;
 pub const MAX_SYNC_BODY_BYTES: usize = 16 * 1024 * 1024;
 pub const MAX_RELAY_BODY_BYTES: usize = 2 * 1024 * 1024;
 pub const OFFICIAL_RELAY_URL: &str = match option_env!("MAAM_RELAY_URL") {
@@ -173,10 +181,27 @@ pub struct LanServerStarted {
   pub cancel_tx: oneshot::Sender<()>,
 }
 
+/// Legacy validation for decrypting existing data and for passphrases that
+/// were set before the 12-character minimum existed. Newly set passphrases
+/// must go through [`validate_new_sync_passphrase`].
 pub fn validate_sync_passphrase(raw: &str) -> Result<String, String> {
   let trimmed = raw.trim();
   if trimmed.chars().count() < 4 {
     return Err("同步口令至少需要 4 个字符".to_string());
+  }
+  if trimmed.len() > 256 {
+    return Err("同步口令长度不能超过 256 字节".to_string());
+  }
+  Ok(trimmed.to_string())
+}
+
+/// Validation for a newly set sync passphrase (S3): at least 12 characters.
+pub fn validate_new_sync_passphrase(raw: &str) -> Result<String, String> {
+  let trimmed = raw.trim();
+  if trimmed.chars().count() < MIN_NEW_SYNC_PASSPHRASE_CHARS {
+    return Err(
+      "同步口令至少需要 12 个字符（建议使用一句容易记住的短语）".to_string(),
+    );
   }
   if trimmed.len() > 256 {
     return Err("同步口令长度不能超过 256 字节".to_string());
@@ -275,10 +300,11 @@ struct EncryptedEventEnvelope {
   ciphertext_b64: String,
 }
 
-fn cached_event_master_key(passphrase: &str, scope: &str) -> [u8; 32] {
-  static CACHE: OnceLock<StdMutex<HashMap<(String, String), [u8; 32]>>> = OnceLock::new();
+fn cached_event_master_key(passphrase: &str, scope: &str, iterations: u32) -> [u8; 32] {
+  static CACHE: OnceLock<StdMutex<HashMap<(String, String, u32), [u8; 32]>>> =
+    OnceLock::new();
   let map = CACHE.get_or_init(|| StdMutex::new(HashMap::new()));
-  let key_id = (passphrase.to_string(), scope.to_string());
+  let key_id = (passphrase.to_string(), scope.to_string(), iterations);
   if let Ok(guard) = map.lock() {
     if let Some(hit) = guard.get(&key_id) {
       return *hit;
@@ -289,7 +315,7 @@ fn cached_event_master_key(passphrase: &str, scope: &str) -> [u8; 32] {
   pbkdf2_hmac::<Sha256>(
     passphrase.as_bytes(),
     salt_str.as_bytes(),
-    PBKDF2_ITERATIONS,
+    iterations,
     &mut master,
   );
   if let Ok(mut guard) = map.lock() {
@@ -319,7 +345,7 @@ pub fn encrypt_sync_event_json<T: Serialize>(
   let pass = validate_sync_passphrase(passphrase)?;
   let plaintext =
     serde_json::to_vec(value).map_err(|e| format!("序列化增量事件失败: {e}"))?;
-  let master = cached_event_master_key(&pass, scope);
+  let master = cached_event_master_key(&pass, scope, PBKDF2_ITERATIONS);
   let mut salt = [0u8; 16];
   OsRng.fill_bytes(&mut salt);
   let mut nonce_bytes = [0u8; 12];
@@ -364,15 +390,21 @@ pub fn decrypt_sync_event_json<T: DeserializeOwned>(
   if nonce_bytes.len() != 12 || salt.len() < 8 {
     return Err("增量事件加密参数长度无效".to_string());
   }
-  let master = cached_event_master_key(&pass, scope);
-  let subkey = derive_event_subkey(&master, &salt)?;
-  let cipher = Aes256Gcm::new_from_slice(&subkey)
-    .map_err(|_| "初始化事件解密器失败".to_string())?;
+  // Event envelopes do not store the KDF iteration count: try the current
+  // count first, then explicitly fall back to the pre-1a count so events
+  // written by older versions still decrypt.
   let nonce = Nonce::from_slice(&nonce_bytes);
-  let plaintext = cipher
-    .decrypt(nonce, ciphertext.as_ref())
-    .map_err(|_| "同步口令不匹配或增量事件已损坏".to_string())?;
-  serde_json::from_slice::<T>(&plaintext).map_err(|_| "解析增量事件内容失败".to_string())
+  for iterations in [PBKDF2_ITERATIONS, LEGACY_PBKDF2_ITERATIONS] {
+    let master = cached_event_master_key(&pass, scope, iterations);
+    let subkey = derive_event_subkey(&master, &salt)?;
+    let cipher = Aes256Gcm::new_from_slice(&subkey)
+      .map_err(|_| "初始化事件解密器失败".to_string())?;
+    if let Ok(plaintext) = cipher.decrypt(nonce, ciphertext.as_ref()) {
+      return serde_json::from_slice::<T>(&plaintext)
+        .map_err(|_| "解析增量事件内容失败".to_string());
+    }
+  }
+  Err("同步口令不匹配或增量事件已损坏".to_string())
 }
 
 pub const MAX_SYNC_BLOB_RAW_BYTES: usize = 14 * 1024 * 1024;
@@ -394,7 +426,7 @@ pub fn encrypt_sync_blob_envelope(
     return Err("附件体积超出 14MB 同步上限".to_string());
   }
   let pass = validate_sync_passphrase(passphrase)?;
-  let master = cached_event_master_key(&pass, scope);
+  let master = cached_event_master_key(&pass, scope, PBKDF2_ITERATIONS);
   let plain_hash = Sha256::digest(plaintext);
   let salt_full = derive_event_subkey(&master, &[b"salt:", plain_hash.as_slice()].concat())?;
   let mut salt = [0u8; 16];
@@ -444,13 +476,18 @@ pub fn decrypt_sync_blob_envelope(
   if nonce_bytes.len() != 12 || salt.len() < 8 {
     return Err("同步附件加密参数长度无效".to_string());
   }
-  let master = cached_event_master_key(&pass, scope);
-  let subkey = derive_event_subkey(&master, &salt)?;
-  let cipher = Aes256Gcm::new_from_slice(&subkey)
-    .map_err(|_| "初始化附件解密器失败".to_string())?;
-  cipher
-    .decrypt(Nonce::from_slice(&nonce_bytes), ciphertext.as_ref())
-    .map_err(|_| "同步口令不匹配或附件密文已损坏".to_string())
+  for iterations in [PBKDF2_ITERATIONS, LEGACY_PBKDF2_ITERATIONS] {
+    let master = cached_event_master_key(&pass, scope, iterations);
+    let subkey = derive_event_subkey(&master, &salt)?;
+    let cipher = Aes256Gcm::new_from_slice(&subkey)
+      .map_err(|_| "初始化附件解密器失败".to_string())?;
+    if let Ok(plaintext) =
+      cipher.decrypt(Nonce::from_slice(&nonce_bytes), ciphertext.as_ref())
+    {
+      return Ok(plaintext);
+    }
+  }
+  Err("同步口令不匹配或附件密文已损坏".to_string())
 }
 
 pub fn generate_lan_pin() -> String {
@@ -723,7 +760,9 @@ pub async fn spawn_lan_sync_server(
   let ip = detect_lan_ipv4()
     .ok_or_else(|| "未检测到可用的局域网 IPv4 地址，请确认设备已连接 Wi-Fi 或局域网".to_string())?;
   let address = format!("{ip}:{port}");
-  let sync_uri = format!("maam-sync://{address}#{}", percent_encode_component(&passphrase));
+  // S4: the LAN sync URI/QR no longer embeds the passphrase. The receiver
+  // types the PIN/passphrase shown on the sender screen separately.
+  let sync_uri = format!("maam-sync://{address}");
   let qr_svg = render_qr_svg(&sync_uri)?;
   let expected_token = derive_lan_token(port, &passphrase);
   let expires_at_ms = now_ms() + ttl_secs.saturating_mul(1000);
@@ -1278,6 +1317,14 @@ pub struct CloudSyncSharePayload {
   #[serde(default)]
   pub slot_id: String,
   pub sync_passphrase: String,
+  /// S4 (v2): the config code never carries secrets. These flags only tell
+  /// the receiving device which secrets the user must type in manually.
+  #[serde(default)]
+  pub password_set: bool,
+  #[serde(default)]
+  pub auth_token_set: bool,
+  #[serde(default)]
+  pub sync_passphrase_set: bool,
   #[serde(default = "default_true_flag")]
   pub auto_sync_enabled: bool,
   #[serde(default = "default_true_flag")]
@@ -1302,7 +1349,9 @@ fn default_interval_flag() -> u16 {
   10
 }
 
-pub const CLOUD_SYNC_CFG_PREFIX: &str = "maam-cloud-cfg://v1/";
+pub const CLOUD_SYNC_CFG_PREFIX: &str = "maam-cloud-cfg://";
+pub const CLOUD_SYNC_CFG_PREFIX_V2: &str = "maam-cloud-cfg://v2/";
+pub const CLOUD_SYNC_CFG_PREFIX_V1: &str = "maam-cloud-cfg://v1/";
 
 #[allow(dead_code)]
 pub fn is_cloud_sync_config_uri(raw: &str) -> bool {
@@ -1477,35 +1526,69 @@ pub fn validate_cloud_sync_request_config(
   }
 }
 
+/// Structural validation for a secret-free share payload (S4). Secret
+/// requirements (token/password present) are intentionally not checked:
+/// the receiving user enters secrets manually.
+fn validate_cloud_sync_share_payload(payload: &CloudSyncSharePayload) -> Result<(), String> {
+  match payload.provider {
+    CloudSyncProvider::Webdav => {
+      let _ = normalize_webdav_target(&payload.url, Some(&payload.filename))?;
+    }
+    CloudSyncProvider::Http => {
+      let _ = normalize_http_sync_url(&payload.url, "HTTP 同步端点")?;
+    }
+    CloudSyncProvider::Cloudflare => {
+      let _ = normalize_http_sync_url(&payload.url, "Cloudflare Worker")?;
+      let _ = normalize_cloud_slot_id(&payload.slot_id)?;
+    }
+    CloudSyncProvider::GithubGist => {
+      let _ = normalize_github_gist_filename(Some(&payload.filename))?;
+      if normalize_github_gist_id(&payload.gist_id)?.is_none() {
+        return Err("尚未绑定 GitHub Gist ID，请先从源设备上传或填写已有 Gist ID".to_string());
+      }
+    }
+    CloudSyncProvider::SelfHosted => {
+      let _ = crate::self_hosted_sync::normalize_self_hosted_url(&payload.url)?;
+    }
+  }
+  Ok(())
+}
+
+/// Encode a cloud-sync config code (S4): only non-secret configuration
+/// (provider/endpoint/username/mode) is included. Password, auth token and
+/// sync passphrase are never embedded; the receiving user types them in
+/// manually on the target device.
 pub fn encode_cloud_sync_config_uri(
   payload: &CloudSyncSharePayload,
 ) -> Result<CloudSyncConfigQrResult, String> {
-  let req_cfg = CloudSyncRequestConfig {
-    provider: payload.provider,
-    url: payload.url.clone(),
-    username: payload.username.clone(),
-    password: payload.password.clone(),
-    filename: Some(payload.filename.clone()),
-    auth_header_name: payload.auth_header_name.clone(),
-    auth_token: payload.auth_token.clone(),
-    gist_id: payload.gist_id.clone(),
-    slot_id: payload.slot_id.clone(),
-    sync_realtime_enabled: payload.sync_realtime_enabled,
-  };
-  validate_cloud_sync_request_config(&req_cfg, true)?;
-  let _ = validate_sync_passphrase(&payload.sync_passphrase)?;
-  let json = serde_json::to_vec(payload).map_err(|e| format!("序列化云同步配置失败: {e}"))?;
+  let mut share = payload.clone();
+  share.v = 2;
+  share.password_set = !share.password.trim().is_empty() || share.password_set;
+  share.auth_token_set = !share.auth_token.trim().is_empty() || share.auth_token_set;
+  share.sync_passphrase_set =
+    !share.sync_passphrase.trim().is_empty() || share.sync_passphrase_set;
+  share.password.clear();
+  share.auth_token.clear();
+  share.sync_passphrase.clear();
+  validate_cloud_sync_share_payload(&share)?;
+  let json = serde_json::to_vec(&share).map_err(|e| format!("序列化云同步配置失败: {e}"))?;
   let encoded = URL_SAFE_NO_PAD.encode(json);
-  let config_uri = format!("{CLOUD_SYNC_CFG_PREFIX}{encoded}");
+  let config_uri = format!("{CLOUD_SYNC_CFG_PREFIX_V2}{encoded}");
   let qr_svg = render_qr_svg(&config_uri)?;
   Ok(CloudSyncConfigQrResult { config_uri, qr_svg })
 }
 
 pub fn decode_cloud_sync_config_uri(raw: &str) -> Result<CloudSyncSharePayload, String> {
   let trimmed = raw.trim();
+  if trimmed.starts_with(CLOUD_SYNC_CFG_PREFIX_V1) {
+    return Err(
+      "旧版配置码包含明文凭据，已停用；请在源设备重新生成配置码，并考虑更换同步密码/令牌"
+        .to_string(),
+    );
+  }
   let encoded = trimmed
-    .strip_prefix(CLOUD_SYNC_CFG_PREFIX)
-    .ok_or_else(|| "云同步配置码格式无效（应以 maam-cloud-cfg://v1/ 开头）".to_string())?;
+    .strip_prefix(CLOUD_SYNC_CFG_PREFIX_V2)
+    .ok_or_else(|| "云同步配置码格式无效（应以 maam-cloud-cfg://v2/ 开头）".to_string())?;
   let bytes = URL_SAFE_NO_PAD
     .decode(encoded.trim())
     .map_err(|_| "云同步配置码编码损坏".to_string())?;
@@ -1514,27 +1597,20 @@ pub fn decode_cloud_sync_config_uri(raw: &str) -> Result<CloudSyncSharePayload, 
   }
   let mut payload: CloudSyncSharePayload =
     serde_json::from_slice(&bytes).map_err(|_| "云同步配置码解析失败".to_string())?;
-  if payload.v != 1 {
+  if payload.v != 2 {
     return Err("不支持的云同步配置码版本".to_string());
+  }
+  if !payload.password.is_empty()
+    || !payload.auth_token.is_empty()
+    || !payload.sync_passphrase.is_empty()
+  {
+    return Err("配置码不应包含明文凭据，已拒绝导入".to_string());
   }
   payload.auto_push_interval_mins = payload.auto_push_interval_mins.clamp(1, 1440);
   if payload.filename.trim().is_empty() {
     payload.filename = "maam-sync.maam".to_string();
   }
-  let req_cfg = CloudSyncRequestConfig {
-    provider: payload.provider,
-    url: payload.url.clone(),
-    username: payload.username.clone(),
-    password: payload.password.clone(),
-    filename: Some(payload.filename.clone()),
-    auth_header_name: payload.auth_header_name.clone(),
-    auth_token: payload.auth_token.clone(),
-    gist_id: payload.gist_id.clone(),
-    slot_id: payload.slot_id.clone(),
-    sync_realtime_enabled: payload.sync_realtime_enabled,
-  };
-  validate_cloud_sync_request_config(&req_cfg, true)?;
-  let _ = validate_sync_passphrase(&payload.sync_passphrase)?;
+  validate_cloud_sync_share_payload(&payload)?;
   Ok(payload)
 }
 
@@ -2520,6 +2596,9 @@ mod tests {
       gist_id: String::new(),
       slot_id: "mac-mini".to_string(),
       sync_passphrase: "my-e2ee-passphrase".to_string(),
+      password_set: false,
+      auth_token_set: false,
+      sync_passphrase_set: false,
       auto_sync_enabled: true,
       auto_pull_on_startup: true,
       auto_push_on_auth: true,
@@ -2531,11 +2610,24 @@ mod tests {
     let qr = encode_cloud_sync_config_uri(&payload).expect("encode cfg");
     assert!(is_cloud_sync_config_uri(&qr.config_uri));
     assert!(qr.qr_svg.contains("<svg"));
+    assert!(qr.config_uri.starts_with("maam-cloud-cfg://v2/"));
     let decoded = decode_cloud_sync_config_uri(&qr.config_uri).expect("decode cfg");
     assert_eq!(decoded.provider, CloudSyncProvider::Cloudflare);
     assert_eq!(decoded.slot_id, "mac-mini");
-    assert_eq!(decoded.auth_token, "slot-token-9988");
-    assert_eq!(decoded.sync_passphrase, "my-e2ee-passphrase");
+    // S4: secrets are never embedded; only "must type manually" flags.
+    assert!(decoded.password.is_empty());
+    assert!(decoded.auth_token.is_empty());
+    assert!(decoded.sync_passphrase.is_empty());
+    assert!(decoded.auth_token_set);
+    assert!(decoded.sync_passphrase_set);
+    let raw_json = String::from_utf8(
+      URL_SAFE_NO_PAD
+        .decode(qr.config_uri.strip_prefix("maam-cloud-cfg://v2/").unwrap())
+        .unwrap(),
+    )
+    .unwrap();
+    assert!(!raw_json.contains("slot-token-9988"));
+    assert!(!raw_json.contains("my-e2ee-passphrase"));
 
     let mut gist_payload = payload.clone();
     gist_payload.provider = CloudSyncProvider::GithubGist;
@@ -2549,6 +2641,104 @@ mod tests {
     let gist_decoded = decode_cloud_sync_config_uri(&gist_qr.config_uri).expect("decode gist cfg");
     assert_eq!(gist_decoded.provider, CloudSyncProvider::GithubGist);
     assert_eq!(gist_decoded.gist_id, "0123456789abcdef");
+  }
+
+  #[test]
+  fn new_sync_passphrase_requires_twelve_chars() {
+    assert!(validate_new_sync_passphrase("short-pass").is_err());
+    assert!(validate_new_sync_passphrase("elevenchars").is_err());
+    assert!(validate_new_sync_passphrase("twelve-chars").is_ok());
+    assert!(validate_new_sync_passphrase("  correct horse battery staple  ").is_ok());
+    // Legacy validation still accepts passphrases set before the minimum.
+    assert!(validate_sync_passphrase("pass1234").is_ok());
+  }
+
+  #[test]
+  fn legacy_bundle_with_120k_iterations_still_decrypts() {
+    // Hand-build an envelope exactly as the pre-1a code did.
+    let payload = SyncBundlePayload {
+      schema_version: 1,
+      exported_at_ms: 1,
+      source_platform: "test".to_string(),
+      accounts: Vec::new(),
+      account_cookies: BTreeMap::new(),
+      dot_oauth_credentials: BTreeMap::new(),
+      group_chats: Vec::new(),
+      external_agents: Vec::new(),
+      cue_direct_chats: Vec::new(),
+      custom_providers: Vec::new(),
+      prompt_templates: Vec::new(),
+      notes: Vec::new(),
+      proxy_pools: Vec::new(),
+      provider_order: Vec::new(),
+    };
+    let plaintext = serde_json::to_vec(&payload).unwrap();
+    let salt = [3u8; 16];
+    let nonce_bytes = [5u8; 12];
+    let mut key = [0u8; 32];
+    pbkdf2_hmac::<Sha256>(b"pass1234", &salt, LEGACY_PBKDF2_ITERATIONS, &mut key);
+    let cipher = Aes256Gcm::new_from_slice(&key).unwrap();
+    let ciphertext = cipher
+      .encrypt(Nonce::from_slice(&nonce_bytes), plaintext.as_ref())
+      .unwrap();
+    let env = EncryptedSyncEnvelope {
+      magic: SYNC_BUNDLE_MAGIC.to_string(),
+      version: SYNC_BUNDLE_VERSION,
+      kdf: "pbkdf2-sha256".to_string(),
+      iterations: LEGACY_PBKDF2_ITERATIONS,
+      cipher: "aes-256-gcm".to_string(),
+      salt_b64: B64.encode(salt),
+      nonce_b64: B64.encode(nonce_bytes),
+      ciphertext_b64: B64.encode(ciphertext),
+      created_at_ms: 1,
+      source_platform: "test".to_string(),
+      account_count: 0,
+    };
+    let bundle_json = serde_json::to_string(&env).unwrap();
+    let decoded = decrypt_sync_bundle(&bundle_json, "pass1234").expect("legacy decrypt");
+    assert_eq!(decoded.schema_version, 1);
+    // New bundles advertise the stronger KDF.
+    let fresh = encrypt_sync_bundle(&payload, "a-long-enough-passphrase").unwrap();
+    let fresh_env: EncryptedSyncEnvelope = serde_json::from_str(&fresh).unwrap();
+    assert_eq!(fresh_env.iterations, PBKDF2_ITERATIONS);
+    assert!(PBKDF2_ITERATIONS >= 600_000);
+  }
+
+  #[test]
+  fn legacy_event_envelope_still_decrypts_via_fallback() {
+    // Encrypt an event the pre-1a way (120k master key), then decrypt
+    // through the public API which must fall back explicitly.
+    let value = serde_json::json!({"kind": "note", "body": "hello"});
+    let pass = "pass1234";
+    let scope = "test-scope";
+    let master = cached_event_master_key(pass, scope, LEGACY_PBKDF2_ITERATIONS);
+    let salt = [9u8; 16];
+    let nonce_bytes = [4u8; 12];
+    let subkey = derive_event_subkey(&master, &salt).unwrap();
+    let cipher = Aes256Gcm::new_from_slice(&subkey).unwrap();
+    let ciphertext = cipher
+      .encrypt(
+        Nonce::from_slice(&nonce_bytes),
+        serde_json::to_vec(&value).unwrap().as_ref(),
+      )
+      .unwrap();
+    let env = EncryptedEventEnvelope {
+      v: 1,
+      cipher: "aes-256-gcm".to_string(),
+      salt_b64: B64.encode(salt),
+      nonce_b64: B64.encode(nonce_bytes),
+      ciphertext_b64: B64.encode(ciphertext),
+    };
+    let decoded: serde_json::Value =
+      decrypt_sync_event_json(&serde_json::to_string(&env).unwrap(), pass, scope)
+        .expect("legacy event decrypt");
+    assert_eq!(decoded, value);
+  }
+
+  #[test]
+  fn cloud_sync_config_v1_with_plaintext_secrets_is_rejected() {
+    let err = decode_cloud_sync_config_uri("maam-cloud-cfg://v1/eyJ2IjoxfQ").unwrap_err();
+    assert!(err.contains("旧版配置码"));
   }
 
   #[test]

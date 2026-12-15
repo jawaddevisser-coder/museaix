@@ -1,6 +1,34 @@
 use super::*;
 
 impl SessionManager {
+  /// S2: replace mask sentinels coming back from the frontend with the
+  /// stored secrets, so saving settings never overwrites a real secret
+  /// with the mask. Empty means the user cleared the field.
+  async fn resolve_cloud_secrets(
+    &self,
+    cfg: &mut crate::sync_bundle::CloudSyncRequestConfig,
+    passphrase: Option<&mut String>,
+  ) {
+    let stored = {
+      let locked = self.inner.lock().await;
+      locked.store.settings.webdav.clone()
+    };
+    cfg.password =
+      crate::secure_storage::resolve_secret_input(&cfg.password, &stored.password);
+    cfg.auth_token =
+      crate::secure_storage::resolve_secret_input(&cfg.auth_token, &stored.auth_token);
+    cfg.url = crate::secure_storage::resolve_url_input(&cfg.url, &stored.url);
+    if let Some(pass) = passphrase {
+      *pass =
+        crate::secure_storage::resolve_secret_input(pass, &stored.sync_passphrase);
+    }
+  }
+
+  async fn stored_sync_passphrase(&self) -> String {
+    let locked = self.inner.lock().await;
+    locked.store.settings.webdav.sync_passphrase.clone()
+  }
+
   #[allow(dead_code)]
   pub(super) fn collect_provider_cookie_urls(spec: &ProviderSpec) -> Vec<Url> {
     let mut urls = Vec::new();
@@ -1316,6 +1344,13 @@ impl SessionManager {
     include_proxy: bool,
     account_keys: Option<Vec<String>>,
   ) -> Result<crate::sync_bundle::ExportSyncBundleResponse, String> {
+    // A freshly typed export passphrase must meet the new minimum (S3);
+    // reusing the stored sync passphrase (mask sentinel) stays allowed.
+    let passphrase = if crate::secure_storage::is_masked_secret(&passphrase) {
+      self.stored_sync_passphrase().await
+    } else {
+      crate::sync_bundle::validate_new_sync_passphrase(&passphrase)?
+    };
     let (payload, cookie_account_count) = self
       .build_sync_bundle_payload(app, include_proxy, account_keys.as_deref(), true)
       .await?;
@@ -1385,6 +1420,12 @@ impl SessionManager {
   ) -> Result<crate::sync_bundle::LanSyncShareInfo, String> {
     let _ = self.stop_lan_sync_share(app).await;
 
+    let passphrase = match passphrase {
+      Some(raw) if crate::secure_storage::is_masked_secret(raw.trim()) => {
+        Some(self.stored_sync_passphrase().await)
+      }
+      other => other,
+    };
     let pass = match passphrase.as_deref().map(str::trim).filter(|s| !s.is_empty()) {
       Some(p) => crate::sync_bundle::validate_sync_passphrase(p)?,
       None => crate::sync_bundle::generate_lan_pin(),
@@ -1572,8 +1613,9 @@ impl SessionManager {
   pub async fn test_cloud_sync(
     &self,
     app: &AppHandle,
-    cfg: crate::sync_bundle::CloudSyncRequestConfig,
+    mut cfg: crate::sync_bundle::CloudSyncRequestConfig,
   ) -> Result<crate::sync_bundle::CloudSyncTestResult, String> {
+    self.resolve_cloud_secrets(&mut cfg, None).await;
     let res = crate::sync_bundle::test_cloud_sync_connection(app, &cfg).await?;
     let _ = self
       .persist_cloud_sync_config(
@@ -1591,13 +1633,21 @@ impl SessionManager {
   pub async fn push_cloud_sync(
     &self,
     app: &AppHandle,
-    cfg: crate::sync_bundle::CloudSyncRequestConfig,
-    passphrase: String,
+    mut cfg: crate::sync_bundle::CloudSyncRequestConfig,
+    mut passphrase: String,
     include_proxy: bool,
     account_keys: Option<Vec<String>>,
   ) -> Result<crate::sync_bundle::CloudSyncPushResult, String> {
+    self
+      .resolve_cloud_secrets(&mut cfg, Some(&mut passphrase))
+      .await;
     crate::sync_bundle::validate_cloud_sync_request_config(&cfg, false)?;
-    let _ = crate::sync_bundle::validate_sync_passphrase(&passphrase)?;
+    if passphrase.trim() != self.stored_sync_passphrase().await.trim() {
+      // Changing the sync passphrase: enforce the new minimum (S3).
+      let _ = crate::sync_bundle::validate_new_sync_passphrase(&passphrase)?;
+    } else {
+      let _ = crate::sync_bundle::validate_sync_passphrase(&passphrase)?;
+    }
     let _guard = self.webdav_sync_lock.lock().await;
     if cfg.provider == CloudSyncProvider::SelfHosted {
       self
@@ -1639,10 +1689,13 @@ impl SessionManager {
   pub async fn pull_cloud_sync(
     self: &Arc<Self>,
     app: &AppHandle,
-    cfg: crate::sync_bundle::CloudSyncRequestConfig,
-    passphrase: String,
+    mut cfg: crate::sync_bundle::CloudSyncRequestConfig,
+    mut passphrase: String,
     include_proxy: bool,
   ) -> Result<ImportSyncBundleResponse, String> {
+    self
+      .resolve_cloud_secrets(&mut cfg, Some(&mut passphrase))
+      .await;
     crate::sync_bundle::validate_cloud_sync_request_config(&cfg, true)?;
     let _ = crate::sync_bundle::validate_sync_passphrase(&passphrase)?;
     let _guard = self.webdav_sync_lock.lock().await;
@@ -1666,7 +1719,7 @@ impl SessionManager {
   pub async fn update_cloud_sync_config(
     self: &Arc<Self>,
     app: &AppHandle,
-    cfg: crate::sync_bundle::CloudSyncRequestConfig,
+    mut cfg: crate::sync_bundle::CloudSyncRequestConfig,
     sync_passphrase: &str,
     auto_sync_enabled: bool,
     auto_pull_on_startup: bool,
@@ -1675,6 +1728,18 @@ impl SessionManager {
     auto_push_interval_mins: u16,
     auto_include_proxy: bool,
   ) -> Result<ManagerSnapshot, String> {
+    let mut resolved_passphrase = sync_passphrase.to_string();
+    self
+      .resolve_cloud_secrets(&mut cfg, Some(&mut resolved_passphrase))
+      .await;
+    let sync_passphrase = resolved_passphrase.as_str();
+    if !sync_passphrase.trim().is_empty()
+      && sync_passphrase.trim() != self.stored_sync_passphrase().await.trim()
+    {
+      // Newly set passphrase must meet the 12-character minimum (S3);
+      // an unchanged legacy passphrase keeps working.
+      let _ = crate::sync_bundle::validate_new_sync_passphrase(sync_passphrase)?;
+    }
     if auto_sync_enabled {
       crate::sync_bundle::validate_cloud_sync_request_config(&cfg, false)?;
       let _ = crate::sync_bundle::validate_sync_passphrase(sync_passphrase)?;
@@ -1735,8 +1800,8 @@ impl SessionManager {
   #[allow(clippy::too_many_arguments)]
   pub async fn export_cloud_sync_config_qr(
     &self,
-    cfg: crate::sync_bundle::CloudSyncRequestConfig,
-    sync_passphrase: String,
+    mut cfg: crate::sync_bundle::CloudSyncRequestConfig,
+    mut sync_passphrase: String,
     auto_sync_enabled: bool,
     auto_pull_on_startup: bool,
     auto_push_on_auth: bool,
@@ -1744,8 +1809,13 @@ impl SessionManager {
     auto_push_interval_mins: u16,
     auto_include_proxy: bool,
   ) -> Result<crate::sync_bundle::CloudSyncConfigQrResult, String> {
+    // Resolve masks only to compute which secrets the receiver must type
+    // in manually; encode strips the secret values themselves (S4).
+    self
+      .resolve_cloud_secrets(&mut cfg, Some(&mut sync_passphrase))
+      .await;
     let payload = crate::sync_bundle::CloudSyncSharePayload {
-      v: 1,
+      v: 2,
       provider: cfg.provider,
       url: cfg.url.trim().to_string(),
       username: cfg.username.trim().to_string(),
@@ -1756,6 +1826,9 @@ impl SessionManager {
       gist_id: cfg.gist_id.trim().to_string(),
       slot_id: crate::sync_bundle::normalize_cloud_slot_id(&cfg.slot_id)?,
       sync_passphrase,
+      password_set: false,
+      auth_token_set: false,
+      sync_passphrase_set: false,
       auto_sync_enabled,
       auto_pull_on_startup,
       auto_push_on_auth,
@@ -1767,6 +1840,15 @@ impl SessionManager {
     crate::sync_bundle::encode_cloud_sync_config_uri(&payload)
   }
 
+  /// Decode a secret-free config code for the UI to prefill non-secret
+  /// fields; the user then types password/token/passphrase manually (S4).
+  pub fn preview_cloud_sync_config_uri(
+    &self,
+    raw_uri: &str,
+  ) -> Result<crate::sync_bundle::CloudSyncSharePayload, String> {
+    crate::sync_bundle::decode_cloud_sync_config_uri(raw_uri)
+  }
+
   pub async fn import_cloud_sync_config_uri(
     self: &Arc<Self>,
     app: &AppHandle,
@@ -1774,14 +1856,39 @@ impl SessionManager {
     pull_now: bool,
   ) -> Result<ManagerSnapshot, String> {
     let payload = crate::sync_bundle::decode_cloud_sync_config_uri(&raw_uri)?;
+    // S4: the code carries no secrets. Preserve secrets already stored on
+    // this device; if a required secret is missing, auto-sync stays off
+    // and no pull is attempted until the user enters it manually.
+    let stored = {
+      let locked = self.inner.lock().await;
+      locked.store.settings.webdav.clone()
+    };
+    let password = if payload.password_set {
+      stored.password.clone()
+    } else {
+      String::new()
+    };
+    let auth_token = if payload.auth_token_set {
+      stored.auth_token.clone()
+    } else {
+      String::new()
+    };
+    let sync_passphrase = if payload.sync_passphrase_set {
+      stored.sync_passphrase.clone()
+    } else {
+      String::new()
+    };
+    let secrets_ready = (!payload.password_set || !password.trim().is_empty())
+      && (!payload.auth_token_set || !auth_token.trim().is_empty())
+      && (!payload.sync_passphrase_set || !sync_passphrase.trim().is_empty());
     let req_cfg = crate::sync_bundle::CloudSyncRequestConfig {
       provider: payload.provider,
       url: payload.url,
       username: payload.username,
-      password: payload.password,
+      password,
       filename: Some(payload.filename),
       auth_header_name: payload.auth_header_name,
-      auth_token: payload.auth_token,
+      auth_token,
       gist_id: payload.gist_id,
       slot_id: payload.slot_id,
       sync_realtime_enabled: payload.sync_realtime_enabled,
@@ -1790,8 +1897,8 @@ impl SessionManager {
       .update_cloud_sync_config(
         app,
         req_cfg.clone(),
-        &payload.sync_passphrase,
-        payload.auto_sync_enabled,
+        &sync_passphrase,
+        payload.auto_sync_enabled && secrets_ready,
         payload.auto_pull_on_startup,
         payload.auto_push_on_auth,
         payload.auto_pull_on_resume,
@@ -1801,13 +1908,14 @@ impl SessionManager {
       .await?;
 
     if pull_now
+      && secrets_ready
       && crate::sync_bundle::validate_cloud_sync_request_config(&req_cfg, true).is_ok()
     {
       match self
         .pull_cloud_sync(
           app,
           req_cfg,
-          payload.sync_passphrase,
+          sync_passphrase,
           payload.auto_include_proxy,
         )
         .await
@@ -1828,6 +1936,13 @@ impl SessionManager {
     password: String,
     filename: Option<String>,
   ) -> Result<crate::sync_bundle::WebDavTestResult, String> {
+    let password = {
+      let locked = self.inner.lock().await;
+      crate::secure_storage::resolve_secret_input(
+        &password,
+        &locked.store.settings.webdav.password,
+      )
+    };
     let res = crate::sync_bundle::test_webdav_connection(
       app,
       &url,
@@ -3513,7 +3628,18 @@ impl SessionManager {
     is_register: bool,
     sync_realtime_enabled: bool,
   ) -> Result<ManagerSnapshot, String> {
-    let _ = crate::sync_bundle::validate_sync_passphrase(&sync_passphrase)?;
+    let sync_passphrase = if crate::secure_storage::is_masked_secret(&sync_passphrase) {
+      self.stored_sync_passphrase().await
+    } else {
+      sync_passphrase
+    };
+    if is_register {
+      // Registering creates a new sync passphrase: enforce the minimum.
+      // Logging in with an existing passphrase stays on legacy validation.
+      let _ = crate::sync_bundle::validate_new_sync_passphrase(&sync_passphrase)?;
+    } else {
+      let _ = crate::sync_bundle::validate_sync_passphrase(&sync_passphrase)?;
+    }
     let local_dev_id = {
       let mut locked = self.inner.lock().await;
       let prev = locked.store.settings.webdav.sync_device_id.clone();

@@ -71,6 +71,7 @@ import type {
   ImportSyncBundleResponse,
   InstallUpdateOutcome,
   CloudSyncConfigQrResult,
+  CloudSyncSharePayload,
   CloudSyncProvider,
   CloudSyncPushResult,
   CloudSyncTestResult,
@@ -107,6 +108,7 @@ type AccountDraft = {
   timezoneDraft: string;
   cookieDraft?: string;
   cookieImporting?: boolean;
+  cookieImportArmed?: boolean;
   error?: string;
   saving?: boolean;
   proxyTesting?: boolean;
@@ -1250,6 +1252,7 @@ let xiaodouQrState: XiaodouQrState | null = null;
 let xiaodouQrPollTimer: number | null = null;
 let xiaodouQrPollingInflight = false;
 let xiaodouCookieDraft = "";
+let cookieImportArmedStage = false;
 let xiaodouLoginTab: "sms" | "qr" | "cookie" = "sms";
 let xiaodouSmsHint = "";
 
@@ -2714,6 +2717,7 @@ function isImeComposingKeyEvent(ev: KeyboardEvent): boolean {
 }
 let lastRenderedUpdateStage: string | null = null;
 const copyingCookies = new Set<string>();
+const armedCookieCopyKeys = new Set<string>();
 let downloadToast: DownloadNoticeEvent | null = null;
 let downloadToastTimer: number | undefined;
 let lastDesktopNoticeText: string | null = null;
@@ -6483,6 +6487,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
                   <span class="sync-meta-label">${isRelayActive ? t("销毁策略") : t("有效期")}</span>
                   <span>${tHtml("约 3 分钟 / 最多 {0} 次拉取{1}", shareInfo.maxDownloads, isRelayActive ? t("后自动销毁") : "")}</span>
                 </div>
+                ${isRelayActive ? "" : `<div class="modal-hint">${tHtml("二维码/同步串不包含口令，接收端扫码后需手动输入上方同步口令。")}</div>`}
                 <div class="sync-ops-row">
                   <button id="sync-lan-copy-uri-btn" class="mini-btn" type="button">${tHtml("复制同步串")}</button>
                   <button id="sync-lan-stop-btn" class="mini-btn danger-btn" type="button">${isRelayActive ? t("立即销毁并停止") : t("停止共享")}</button>
@@ -6513,7 +6518,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           <details class="sync-section sync-collapse-box" ${syncModal.cloudConfigQr ? "open" : ""}>
             <summary class="sync-collapse-summary">${summaryText}</summary>
             <div class="sync-collapse-body">
-              <div class="modal-hint">${tHtml("配置码包含当前服务地址、账号凭据与端到端加密口令，仅限本人设备间绑定。")}</div>
+              <div class="modal-hint">${tHtml("配置码只包含服务地址与账号名等非敏感配置，不含密码、令牌与同步口令；接收设备需手动输入这些密钥。")}</div>
               <div class="sync-ops-row">
                 ${showGen ? `<button id="sync-cloud-cfg-gen-btn" class="btn" type="button" ${busyAny ? "disabled" : ""}>${syncModal.cloudConfigQrBusy ? t("生成中...") : t("生成配置二维码")}</button>` : ""}
                 ${
@@ -6536,7 +6541,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
               }
               <div class="sync-inline-row">
                 <input id="sync-cloud-cfg-input" class="modal-input" maxlength="8192" placeholder="${tHtml("粘贴另一台设备生成的 maam-cloud-cfg://... 配置串")}" value="${escapeHtml(syncModal.cloudConfigImportDraft)}" autocomplete="off" spellcheck="false" ${busyAny ? "disabled" : ""} />
-                <button id="sync-cloud-cfg-import-btn" class="btn primary" type="button" ${busyAny ? "disabled" : ""}>${syncModal.cloudConfigImportBusy ? t("导入中...") : t("导入并拉取同步")}</button>
+                <button id="sync-cloud-cfg-import-btn" class="btn primary" type="button" ${busyAny ? "disabled" : ""}>${syncModal.cloudConfigImportBusy ? t("导入中...") : t("导入配置")}</button>
               </div>
             </div>
           </details>
@@ -6626,7 +6631,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
               <span>${tHtml("开启 WebSocket 毫秒级实时推拉（消息 / 笔记 / 账号 / 附件）")}</span>
             </label>
             <div class="sync-inline-row">
-              <input id="sync-webdav-sync-pass" class="modal-input" type="password" maxlength="128" placeholder="${tHtml("端到端加密口令（至少 4 位，本机加密不传服务端）")}" value="${escapeHtml(modal.webdavSyncPassDraft)}" autocomplete="off" ${busyAny ? "disabled" : ""} />
+              <input id="sync-webdav-sync-pass" class="modal-input" type="password" maxlength="128" placeholder="${tHtml("端到端加密口令（至少 12 位，本机加密不传服务端）")}" value="${escapeHtml(modal.webdavSyncPassDraft)}" autocomplete="off" ${busyAny ? "disabled" : ""} />
               <button id="sync-webdav-auto-save-btn" class="btn primary" type="button" ${busyAny ? "disabled" : ""}>${modal.webdavAutoSaving ? t("保存中...") : t("保存设置")}</button>
             </div>
           </div>
@@ -6652,7 +6657,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
                   ? `<input id="sync-sh-invite" class="modal-input" maxlength="128" placeholder="${tHtml("注册邀请码（若服务端未设置 INVITE_CODE 可留空）")}" value="${escapeHtml(modal.selfHostedInviteDraft)}" autocomplete="off" spellcheck="false" ${busyAny ? "disabled" : ""} />`
                   : ""
               }
-              <input id="sync-sh-e2ee-pass" class="modal-input" type="password" maxlength="128" placeholder="${tHtml("端到端加密口令（至少 4 位，本机加密不传服务端）")}" value="${escapeHtml(modal.webdavSyncPassDraft)}" autocomplete="off" ${busyAny ? "disabled" : ""} />
+              <input id="sync-sh-e2ee-pass" class="modal-input" type="password" maxlength="128" placeholder="${tHtml("端到端加密口令（至少 12 位，本机加密不传服务端）")}" value="${escapeHtml(modal.webdavSyncPassDraft)}" autocomplete="off" ${busyAny ? "disabled" : ""} />
               <div class="sync-ops-row">
                 <button id="sync-sh-submit-btn" class="btn primary" type="button" ${busyAny ? "disabled" : ""}>${modal.selfHostedAuthBusy ? t("连接中...") : modal.selfHostedAuthMode === "register" ? t("注册并连接同步") : t("登录并连接同步")}</button>
               </div>
@@ -6680,7 +6685,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           </div>
           <div class="sync-section">
             <div class="sync-section-title">${tHtml("端到端加密上传与合并")}</div>
-            <input id="sync-webdav-sync-pass" class="modal-input" type="password" maxlength="128" placeholder="${tHtml("设置/输入端到端加密口令（至少 4 位，两端需一致）")}" value="${escapeHtml(modal.webdavSyncPassDraft)}" autocomplete="off" ${busyAny ? "disabled" : ""} />
+            <input id="sync-webdav-sync-pass" class="modal-input" type="password" maxlength="128" placeholder="${tHtml("设置/输入端到端加密口令（至少 12 位，两端需一致）")}" value="${escapeHtml(modal.webdavSyncPassDraft)}" autocomplete="off" ${busyAny ? "disabled" : ""} />
             <div class="sync-ops-row">
               <button id="sync-webdav-push-btn" class="btn primary" type="button" ${busyAny ? "disabled" : ""}>${modal.webdavPushBusy ? t("加密上传中...") : t("加密上传到云端")}</button>
               <button id="sync-webdav-pull-btn" class="btn" type="button" ${busyAny ? "disabled" : ""}>${modal.webdavPullBusy ? t("拉取解密中...") : t("从云端拉取并合并")}</button>
@@ -6737,7 +6742,7 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
             <div class="sync-section-title">${tHtml("导出加密备份（.maam）")}</div>
             <div class="modal-hint">${tHtml("AES-256-GCM 端到端加密包含所有账号、时区、群聊与 Cookie 登录态（代理配置按上方开关决定）。")}</div>
             <div class="sync-inline-row">
-              <input id="sync-file-export-pass" class="modal-input" type="password" maxlength="128" placeholder="${tHtml("设置加密口令（至少 4 位）")}" value="${escapeHtml(modal.fileExportPassDraft)}" autocomplete="off" ${busyAny ? "disabled" : ""} />
+              <input id="sync-file-export-pass" class="modal-input" type="password" maxlength="128" placeholder="${tHtml("设置加密口令（至少 12 位）")}" value="${escapeHtml(modal.fileExportPassDraft)}" autocomplete="off" ${busyAny ? "disabled" : ""} />
               <button id="sync-file-export-btn" class="btn primary" type="button" ${busyAny ? "disabled" : ""}>${modal.fileExportBusy ? t("导出中...") : t("导出备份")}</button>
             </div>
             ${
@@ -7459,11 +7464,11 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
             <label class="modal-desc" for="modal-cookie-import-input">${creating ? t("导入 Cookie（可选，支持从 Chrome 等浏览器登录后粘贴）") : t("导入 Cookie（支持从 Chrome 等浏览器登录后粘贴）")}</label>
             <textarea id="modal-cookie-import-input" class="modal-textarea compact-cookie-textarea" rows="3" placeholder="${tHtml("粘贴 Cookie 请求头（a=1; b=2）、Netscape cookies.txt 或浏览器导出的 JSON 数组...")}" ${saving ? "disabled" : ""}>${escapeHtml(modal.cookieDraft ?? "")}</textarea>
             ${creating ? `
-              <div class="modal-hint">${tHtml("留空则创建后手动登录；粘贴 Cookie 后点击「创建并打开」将直接导入并登录。")}</div>
+              <div class="modal-hint">${tHtml("留空则创建后手动登录；粘贴 Cookie 后点击「创建并打开」将直接导入并登录。警告：Cookie 等同登录凭据，仅导入你本人账号的 Cookie。")}</div>
             ` : `
               <div class="cookie-import-actions">
-                <span class="modal-hint">${tHtml("适用于 Google OAuth 无法在内置窗口直接登录的场景；导入后自动刷新当前账号。")}</span>
-                <button id="modal-import-cookie-btn" class="btn mini-test-btn" type="button" ${saving || modal.cookieImporting ? "disabled" : ""}>${modal.cookieImporting ? t("导入中...") : t("导入 Cookie")}</button>
+                <span class="modal-hint">${tHtml("适用于 Google OAuth 无法在内置窗口直接登录的场景；导入后自动刷新当前账号。警告：Cookie 等同登录凭据，仅导入你本人账号的 Cookie。")}</span>
+                <button id="modal-import-cookie-btn" class="btn mini-test-btn" type="button" ${saving || modal.cookieImporting ? "disabled" : ""}>${modal.cookieImporting ? t("导入中...") : modal.cookieImportArmed ? t("确认导入 Cookie？") : t("导入 Cookie")}</button>
               </div>
             `}
           </div>
@@ -16847,16 +16852,38 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     cur.webdavHint = undefined;
     render();
     try {
-      snapshot = await invoke<ManagerSnapshot>("import_cloud_sync_config_uri", {
-        configUri: uri,
-        pullNow: true,
-      });
-      syncViewModeFromSnapshot(snapshot);
+      // S4: the config code contains no secrets. Prefill the non-secret
+      // fields and let the user type password/token/passphrase manually,
+      // then save / pull with the existing buttons.
+      const payload = await invoke<CloudSyncSharePayload>(
+        "preview_cloud_sync_config_uri",
+        { configUri: uri }
+      );
       if (modal === cur) {
         cur.tab = "webdav";
+        cur.cloudProvider = normalizeCloudProviderUi(payload.provider);
+        cur.webdavUrlDraft = payload.url ?? "";
+        cur.webdavUserDraft = payload.username ?? "";
+        cur.webdavFilenameDraft = payload.filename || "maam-sync.maam";
+        cur.cloudAuthHeaderDraft = payload.authHeaderName ?? "";
+        cur.cloudGistIdDraft = payload.gistId ?? "";
+        cur.cloudSlotIdDraft = payload.slotId || "default";
+        cur.webdavAutoEnabled = Boolean(payload.autoSyncEnabled);
+        cur.webdavAutoPullStartup = payload.autoPullOnStartup ?? true;
+        cur.cloudAutoPushOnAuth = payload.autoPushOnAuth ?? true;
+        cur.cloudAutoPullOnResume = payload.autoPullOnResume ?? true;
+        cur.webdavAutoIntervalMins = payload.autoPushIntervalMins ?? 15;
+        cur.webdavAutoIncludeProxy = Boolean(payload.autoIncludeProxy);
+        cur.selfHostedRealtimeEnabled = payload.syncRealtimeEnabled ?? true;
+        // Secrets are never carried by the code: clear the drafts so the
+        // user consciously enters them on this device.
+        cur.webdavPassDraft = "";
+        cur.cloudAuthTokenDraft = "";
+        cur.webdavSyncPassDraft = "";
         cur.cloudConfigImportDraft = "";
-        syncCloudModalDrafts(cur, snapshot);
-        cur.webdavHint = t("已导入云端同步配置并完成首轮同步");
+        cur.webdavHint = t(
+          "配置已填入（配置码不含密码/令牌/口令），请手动输入后保存设置或拉取同步"
+        );
       }
     } catch (err) {
       if (modal === cur) cur.error = String(err);
@@ -18069,6 +18096,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     const cueTokenInput = document.querySelector<HTMLTextAreaElement>("#cue-token-input");
     cueTokenInput?.addEventListener("input", () => {
       cueTokenDraft = cueTokenInput.value;
+      cookieImportArmedStage = false;
       cueStageError = "";
     });
 
@@ -18079,6 +18107,13 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         rerenderPreservingScroll();
         return;
       }
+      if (!cookieImportArmedStage) {
+        cookieImportArmedStage = true;
+        cueStageError = t("警告：Cookie 等同登录凭据。仅导入你本人账号的 Cookie，不要粘贴他人或来源不明的内容。再次点击确认导入。");
+        rerenderPreservingScroll();
+        return;
+      }
+      cookieImportArmedStage = false;
       void runCueStageAction(async () => {
         snapshot = await invoke<ManagerSnapshot>("import_cue_token_or_cookies", {
           uuid: activeCueUuid,
@@ -18348,6 +18383,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     const xdCookieInput = document.querySelector<HTMLTextAreaElement>("#xiaodou-cookie-input");
     xdCookieInput?.addEventListener("input", () => {
       xiaodouCookieDraft = xdCookieInput.value;
+      cookieImportArmedStage = false;
       cueStageError = "";
     });
 
@@ -18358,6 +18394,13 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
         rerenderPreservingScroll();
         return;
       }
+      if (!cookieImportArmedStage) {
+        cookieImportArmedStage = true;
+        cueStageError = t("警告：Cookie 等同登录凭据。仅导入你本人账号的 Cookie，不要粘贴他人或来源不明的内容。再次点击确认导入。");
+        rerenderPreservingScroll();
+        return;
+      }
+      cookieImportArmedStage = false;
       void runCueStageAction(async () => {
         snapshot = await invoke<ManagerSnapshot>("import_account_cookies", {
           providerId: "xiaodou",
@@ -18715,6 +18758,23 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       const targetPid = resolveElementProviderId(button, provider.id);
       const copyKey = `${targetPid}:${uuid}`;
       if (copyingCookies.has(copyKey)) return;
+      // S7: explicit warning + confirmation before copying cookies to
+      // the clipboard (first click arms, second click copies).
+      if (!armedCookieCopyKeys.has(copyKey)) {
+        armedCookieCopyKeys.add(copyKey);
+        const isIcon = button.classList.contains("copy-cookie-btn");
+        if (!isIcon) button.textContent = t("确认复制 Cookie？");
+        button.dataset.copyLabel = t("警告：Cookie 等同登录凭据，复制后剪贴板内容可能被其他应用读取。再次点击确认复制。");
+        if (snapshot) {
+          snapshot = { ...snapshot, notice: t("警告：Cookie 等同登录凭据，复制后剪贴板内容可能被其他应用读取。再次点击确认复制。") };
+          rerenderPreservingScroll();
+        }
+        window.setTimeout(() => {
+          armedCookieCopyKeys.delete(copyKey);
+        }, 5000);
+        return;
+      }
+      armedCookieCopyKeys.delete(copyKey);
       copyingCookies.add(copyKey);
       window.clearTimeout(feedbackTimer);
       const isIconBtn = button.classList.contains("copy-cookie-btn");
@@ -19771,6 +19831,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
   document.querySelector<HTMLTextAreaElement>("#modal-cookie-import-input")?.addEventListener("input", (ev) => {
     if (modal.kind === "add" || modal.kind === "rename") {
       modal.cookieDraft = (ev.currentTarget as HTMLTextAreaElement).value;
+      modal.cookieImportArmed = false;
       if (modal.error) {
         modal.error = undefined;
         document.querySelector("#modal-error-box")?.remove();
@@ -19787,6 +19848,14 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       render();
       return;
     }
+    // S7: explicit warning + confirmation before importing cookies.
+    if (!currentModal.cookieImportArmed) {
+      currentModal.cookieImportArmed = true;
+      currentModal.error = t("警告：Cookie 等同登录凭据。仅导入你本人账号的 Cookie，不要粘贴他人或来源不明的内容。再次点击确认导入。");
+      render();
+      return;
+    }
+    currentModal.cookieImportArmed = false;
     currentModal.error = undefined;
     currentModal.saving = true;
     currentModal.cookieImporting = true;
@@ -20910,6 +20979,18 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     const currentModal = modal;
     if (currentModal.kind === "add" || currentModal.kind === "rename") {
       if (currentModal.saving) return;
+      // S7: importing cookies while creating an account needs an explicit
+      // confirmation click after the warning.
+      if (
+        currentModal.kind === "add" &&
+        (currentModal.cookieDraft ?? "").trim() &&
+        !currentModal.cookieImportArmed
+      ) {
+        currentModal.cookieImportArmed = true;
+        currentModal.error = t("警告：Cookie 等同登录凭据。仅导入你本人账号的 Cookie，不要粘贴他人或来源不明的内容。再次点击确认导入。");
+        render();
+        return;
+      }
       const supportsProxy = supportsAccountProxy(state.platform);
       const alias = currentModal.draft.trim();
       const proxyPoolId = supportsProxy ? currentModal.proxyPoolIdDraft.trim() : undefined;
@@ -23253,5 +23334,20 @@ function bindImChannelEvents(): void {
     }
     return false;
   };
+
+// S2: stored secrets are shown masked (••••••••). Selecting the mask on
+// focus makes typing replace it instead of appending to it; leaving the
+// field untouched sends the mask back, which the backend resolves to the
+// stored secret. Clearing the field deletes the secret.
+document.addEventListener("focusin", (ev) => {
+  const target = ev.target as HTMLInputElement | HTMLTextAreaElement | null;
+  if (
+    target &&
+    (target.tagName === "INPUT" || target.tagName === "TEXTAREA") &&
+    target.value === "••••••••"
+  ) {
+    target.select();
+  }
+});
 
 void bootstrap();

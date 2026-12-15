@@ -761,6 +761,29 @@ export interface CloudSyncConfigQrResult {
   qrSvg: string;
 }
 
+/** Secret-free cloud-sync config code payload (S4): only non-secret
+ * configuration plus flags for secrets the user must type in manually. */
+export interface CloudSyncSharePayload {
+  v: number;
+  provider: CloudSyncProvider;
+  url: string;
+  username: string;
+  filename: string;
+  authHeaderName: string;
+  gistId: string;
+  slotId: string;
+  passwordSet: boolean;
+  authTokenSet: boolean;
+  syncPassphraseSet: boolean;
+  autoSyncEnabled: boolean;
+  autoPullOnStartup: boolean;
+  autoPushOnAuth: boolean;
+  autoPullOnResume: boolean;
+  autoPushIntervalMins: number;
+  autoIncludeProxy: boolean;
+  syncRealtimeEnabled: boolean;
+}
+
 export interface WebDavTestResult {
   ok: boolean;
   remoteUrl: string;
