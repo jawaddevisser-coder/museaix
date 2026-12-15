@@ -234,6 +234,7 @@ impl SessionManager {
         };
         auto_resolve_protocol_approvals(
           &key.provider_id,
+          Some(slot_label(&key).as_str()),
           proxy_url.as_ref(),
           &cookie_header,
           None,

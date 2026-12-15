@@ -1699,6 +1699,7 @@ impl SessionManager {
           };
           auto_resolve_protocol_approvals(
             &key.provider_id,
+            Some(slot_label(&key).as_str()),
             proxy_url.as_ref(),
             &cookie_header,
             bound_thread_url.as_deref(),
@@ -2625,6 +2626,7 @@ impl SessionManager {
           };
           auto_resolve_protocol_approvals(
             &key.provider_id,
+            Some(slot_label(&key).as_str()),
             proxy_url.as_ref(),
             &cookie_header,
             bound_thread_url.as_deref(),
@@ -3009,6 +3011,7 @@ impl SessionManager {
 
       let outcome = auto_resolve_protocol_approvals(
         &member_key.provider_id,
+        Some(slot_label(&member_key).as_str()),
         proxy_url.as_ref(),
         &cookie_header,
         bound_thread_url.as_deref(),

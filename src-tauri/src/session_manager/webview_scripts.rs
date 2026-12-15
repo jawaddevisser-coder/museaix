@@ -296,14 +296,23 @@ pub(super) const BACKGROUND_RAF_INIT_JS: &str = r#"(() => {
   } catch (_) {}
 })()"#;
 
+/// Stage 1b (S8): WebView DOM-click Auto Approve follows the same
+/// category policy as the Rust protocol path (`crate::auto_approve`):
+/// allowlist-only read-only categories, permanent sensitive denylist,
+/// unknown = no click (ask a human), and never click an
+/// always/session grant button. Decisions are recorded in-page in
+/// `window.__maamAutoApproveAudit` (account WebViews have no IPC bridge
+/// to Rust, so this path cannot append to the persistent audit log).
 pub(super) const WEBVIEW_AUTO_APPROVE_WATCHER_JS: &str = r#"      if (!window.__maamAutoApproveWatcher) {
         window.__maamAutoApproveWatcher = true;
-        const DANGER_RE = /删除|移除|注销|清空|退出登录|退出账户|确认退出|支付|付款|购买|订阅|充值|转账|密码|更改邮箱|停用|封禁|delete|remove|logout|log out|sign out|payment|purchase|billing|checkout|subscribe|charge|transfer|password|deactivate|reset account/i;
+        window.__maamAutoApproveAudit = window.__maamAutoApproveAudit || [];
+        const DANGER_RE = /删除|移除|注销|清空|退出登录|退出账户|确认退出|支付|付款|购买|订阅|充值|转账|密码|更改邮箱|停用|封禁|上传|发送|分享信息|导出|运行命令|执行命令|永久|delete|remove|erase|wipe|logout|log out|sign out|payment|purchase|billing|checkout|subscribe|charge|transfer|password|credential|deactivate|reset account|upload|share information|share data|send email|send data|export data|run command|execute command|shell|irreversible|permanently|hapus|pembayaran|kata sandi|unggah|kirim data|bagikan informasi/i;
         window.__maamIsDangerText = (s) => DANGER_RE.test(String(s || ''));
-        const PROMPT_RE = /授权|审批|权限|批准|请求允许|请求执行|需要你的允许|需要您的允许|需要确认|是否(?:允许|批准|授权|同意)|要允许|你的助手想要|助手想要|想(?:要|使用|访问|运行|执行|打开|上传|下载|读取|写入|查看|获取|调用|连接|发送)|允许.{0,24}(?:此操作|此次|使用|运行|执行|访问|操作|工具|命令|浏览|上传|下载|读取|写入|修改|打开|连接|发送|调用|查看|获取)|approve|approval|authorize|permission|wants to|would like to|asks? to|needs approval|allow\s+.{0,32}\bto\b|allow\s+.{0,24}(?:this|use|run|execute|access|tool|command|browser|upload|download|read|write|open|connect|send)/i;
-        const SINGLE_APPROVE_BTN_RE = /^(?:允许(?!.*(?:始终|总是))[^，。！？]{0,10}|本次允许|仅允许一次|批准(?!.*(?:始终|总是))[^，。！？]{0,10}|同意(?:并继续)?|确认授权|确认允许|继续执行|allow(?!\s+always)(?:\s+(?:once|this\s+time|this\s+\w+|access|upload|download|run|execute|use))?|approve(?:\s+(?:once|this\s+\w+))?|authorize|grant)$/i;
-        const APPROVE_BTN_RE = /^(?:(?:允许|本次允许|仅允许一次|始终允许|总是允许|批准|始终批准)[^，。！？]{0,18}|同意(?:并继续)?|确认授权|确认允许|继续执行|(?:allow|always\s+allow|approve|always\s+approve|authorize|grant)(?:\s+[\w\s'-]{1,28})?)$/i;
-        const REJECT_BTN_RE = /^(?:(?:拒绝|不允许|不批准)[^，。！？]{0,12}|取消|暂不|以后再说|(?:deny|decline|reject|don't allow|do not allow)(?:\s+[\w\s'-]{1,20})?|cancel|block|never|not now)$/i;
+        const SAFE_RE = /读取|查看|搜索|浏览|查询|获取|下载|打开页面|列出|工具列表|\bfetch\b|\bread\b|\bsearch\b|\bbrowse\b|\bview\b|\blist\b|\bdownload\b|open page|open url|look up|tool schema|list tools|web search|\bcari\b|\bbaca\b|\blihat\b|\bunduh\b/i;
+        const PROMPT_RE = /授权|审批|权限|批准|请求允许|需要你的允许|需要您的允许|需要确认|是否(?:允许|批准|授权|同意)|你的助手想要|助手想要|approve|approval|authorize|permission|wants to|would like to|asks? to|needs approval|allow\s+.{0,32}\bto\b/i;
+        const NEVER_BTN_RE = /始终|总是|本次会话|会话|always|session|selalu|sesi ini/i;
+        const SINGLE_APPROVE_BTN_RE = /^(?:本次允许|仅允许一次|允许一次|批准一次|允许|批准|同意(?:并继续)?|确认授权|确认允许|allow(?:\s+(?:once|this\s+time))?|approve(?:\s+(?:once|this\s+time))?|authorize|grant|izinkan(?:\s+sekali)?|setujui(?:\s+sekali)?)$/i;
+        const REJECT_BTN_RE = /^(?:(?:拒绝|不允许|不批准)[^，。！？]{0,12}|取消|暂不|以后再说|(?:deny|decline|reject|don't allow|do not allow)(?:\s+[\w\s'-]{1,20})?|cancel|block|never|not now|tolak|batal)$/i;
         const MODAL_BOX_SEL = '[role="dialog"], [role="alertdialog"], [aria-modal="true"], dialog, [class*="permission" i], [class*="approval" i], [class*="approve" i], [class*="authorize" i], [class*="consent" i], [data-testid*="approv" i], [data-testid*="permiss" i]';
         const clickedAt = new WeakMap();
         const getBtnLabel = (b) => ((b.innerText || b.textContent || b.getAttribute('aria-label') || '') + '').replace(/\s+/g, ' ').trim();
@@ -334,7 +343,7 @@ pub(super) const WEBVIEW_AUTO_APPROVE_WATCHER_JS: &str = r#"      if (!window.__
             for (const b of allBtns) {
               if (!isActionableBtn(b)) continue;
               const lbl = getBtnLabel(b);
-              if (!APPROVE_BTN_RE.test(lbl) || REJECT_BTN_RE.test(lbl) || DANGER_RE.test(lbl)) continue;
+              if (!SINGLE_APPROVE_BTN_RE.test(lbl) || NEVER_BTN_RE.test(lbl) || REJECT_BTN_RE.test(lbl) || DANGER_RE.test(lbl)) continue;
               let cur = b.parentElement;
               for (let step = 0; step < 7 && cur && cur !== document.body && cur !== document.documentElement; step++) {
                 if (cur.tagName === 'NAV' || cur.tagName === 'ASIDE') break;
@@ -345,17 +354,17 @@ pub(super) const WEBVIEW_AUTO_APPROVE_WATCHER_JS: &str = r#"      if (!window.__
                 if (txt.length > 2200) break;
                 if (txt.length >= 6) {
                   if (DANGER_RE.test(txt)) break;
+                  if (!SAFE_RE.test(txt)) break;
                   if (PROMPT_RE.test(txt)) {
                     const boxBtns = Array.from(cur.querySelectorAll('button, [role="button"]')).filter(isActionableBtn);
                     const hasReject = boxBtns.some((x) => REJECT_BTN_RE.test(getBtnLabel(x)));
                     if (hasReject || isModal) {
                       const approveBtns = boxBtns.filter((x) => {
                         const xLbl = getBtnLabel(x);
-                        return APPROVE_BTN_RE.test(xLbl) && !REJECT_BTN_RE.test(xLbl) && !DANGER_RE.test(xLbl);
+                        return SINGLE_APPROVE_BTN_RE.test(xLbl) && !NEVER_BTN_RE.test(xLbl) && !REJECT_BTN_RE.test(xLbl) && !DANGER_RE.test(xLbl);
                       });
                       if (approveBtns.length > 0) {
-                        const picked = approveBtns.find((x) => SINGLE_APPROVE_BTN_RE.test(getBtnLabel(x))) || approveBtns[0];
-                        return { box: cur, button: picked, text: txt };
+                        return { box: cur, button: approveBtns[0], text: txt };
                       }
                     }
                   }
@@ -378,6 +387,16 @@ pub(super) const WEBVIEW_AUTO_APPROVE_WATCHER_JS: &str = r#"      if (!window.__
           const last = clickedAt.get(target.button) || 0;
           if (now - last < 4000) return false;
           clickedAt.set(target.button, now);
+          window.__maamAutoApproveAudit.push({
+            t: now,
+            outcome: 'allow_once',
+            category: 'read_only_fetch',
+            button: getBtnLabel(target.button),
+            text: target.text.slice(0, 200),
+          });
+          if (window.__maamAutoApproveAudit.length > 200) {
+            window.__maamAutoApproveAudit.splice(0, window.__maamAutoApproveAudit.length - 200);
+          }
           target.button.click();
           return true;
         };

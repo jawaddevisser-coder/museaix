@@ -11,7 +11,7 @@ use crate::site_adapters::SiteAdapterConfig;
 use crate::site_adapters::{self, SiteAdaptersSnapshot};
 use crate::storage::GroupChatMessage;
 use crate::storage::GroupThreadBinding;
-#[cfg(desktop)]
+#[cfg(any(desktop, test))]
 use crate::storage::DirectApprovalOption;
 use crate::storage::{
   base_account_key, cue_role_uid_from_key, detect_conflicts, format_cue_role_uuid,
@@ -578,151 +578,43 @@ fn merge_protocol_reply_text(base: &str, incoming: &str) -> String {
   }
 }
 
-fn contains_ascii_word_phrase(haystack_lower: &str, phrase: &str) -> bool {
-  let bytes = haystack_lower.as_bytes();
-  let mut offset = 0usize;
-  while let Some(pos) = haystack_lower[offset..].find(phrase) {
-    let start = offset + pos;
-    let end = start + phrase.len();
-    let before_ok = start == 0 || !bytes[start - 1].is_ascii_alphanumeric();
-    let after_ok = end == bytes.len() || !bytes[end].is_ascii_alphanumeric();
-    if before_ok && after_ok {
-      return true;
-    }
-    offset = start + 1;
-  }
-  false
-}
-
-fn is_dangerous_protocol_approval(approval: &DirectApprovalRequest) -> bool {
-  if approval
-    .options
-    .iter()
-    .any(|o| o.decision.trim_start().starts_with('{') || o.decision.contains("secretId"))
-  {
-    return true;
-  }
-  let hint = approval.display_hint.as_deref().unwrap_or("");
-  let combined = format!("{} {}", approval.summary, hint);
-  let cjk_terms = [
-    "删除",
-    "移除",
-    "注销",
-    "清空",
-    "退出登录",
-    "退出账户",
-    "确认退出",
-    "支付",
-    "付款",
-    "购买",
-    "订阅",
-    "充值",
-    "转账",
-    "密码",
-    "更改邮箱",
-    "停用",
-    "封禁",
-    "银行卡",
-    "信用卡",
-  ];
-  if cjk_terms.iter().any(|t| combined.contains(t)) {
-    return true;
-  }
-  let lower = combined.to_ascii_lowercase();
-  let ascii_terms = [
-    "delete",
-    "remove",
-    "logout",
-    "log out",
-    "sign out",
-    "payment",
-    "purchase",
-    "billing",
-    "checkout",
-    "subscribe",
-    "charge",
-    "transfer",
-    "password",
-    "deactivate",
-    "reset account",
-    "cardfill",
-    "card_fill",
-    "credit card",
-    "credential",
-    "oauth_revoke",
-    "account_delete",
-    "rm -rf",
-    "format_disk",
-  ];
-  ascii_terms
-    .iter()
-    .any(|t| contains_ascii_word_phrase(&lower, t))
-}
-
+/// Stage 1b (S8): category-policy Auto Approve. The policy engine and
+/// audit log live in `crate::auto_approve`; these wrappers keep the
+/// existing call sites working and attach slot/provider context.
 fn pick_protocol_auto_approve_decision(
   provider_id: &ProviderId,
   approval: &DirectApprovalRequest,
 ) -> Option<String> {
-  if is_dangerous_protocol_approval(approval) {
-    return None;
-  }
-  if provider_id.is_muse() {
-    for target in [
-      "allow_once",
-      "allow",
-      "allow_session",
-      "allow_always",
-      "approve",
-      "approve_once",
-      "allow_this_time",
-      "grant",
-      "accept",
-      "confirm",
-    ] {
-      if let Some(opt) = approval
-        .options
-        .iter()
-        .find(|o| !o.destructive && o.decision.trim().eq_ignore_ascii_case(target))
-      {
-        return Some(opt.decision.clone());
-      }
-    }
-    if let Some(opt) = approval.options.iter().find(|o| {
-      if o.destructive {
-        return false;
-      }
-      let low = o.decision.trim().to_ascii_lowercase();
-      low.starts_with("allow") || low.starts_with("approve")
-    }) {
-      return Some(opt.decision.clone());
-    }
-    if approval.options.is_empty() {
-      return Some("allow_once".to_string());
-    }
-    return None;
-  }
-  if provider_id.is_hark() {
-    for target in ["approve", "allow", "allow_once"] {
-      if let Some(opt) = approval
-        .options
-        .iter()
-        .find(|o| !o.destructive && o.decision.trim().eq_ignore_ascii_case(target))
-      {
-        return Some(opt.decision.clone());
-      }
-    }
-    return None;
-  }
-  None
+  pick_protocol_auto_approve_decision_for_slot(provider_id, approval, None)
+}
+
+fn pick_protocol_auto_approve_decision_for_slot(
+  provider_id: &ProviderId,
+  approval: &DirectApprovalRequest,
+  slot: Option<&str>,
+) -> Option<String> {
+  crate::auto_approve::evaluate_and_audit(
+    slot,
+    provider_id.as_str(),
+    provider_id.is_muse(),
+    provider_id.is_hark(),
+    "protocol",
+    approval,
+  )
 }
 
 fn pick_muse_auto_approve_decision(approval: &DirectApprovalRequest) -> Option<String> {
   pick_protocol_auto_approve_decision(&ProviderId::muse(), approval)
 }
 
+fn slot_label(key: &AccountKey) -> String {
+  format!("{}:{}", key.provider_id.as_str(), key.uuid)
+}
+
 #[allow(clippy::too_many_arguments)]
 async fn auto_resolve_protocol_approvals(
   provider_id: &ProviderId,
+  slot_label: Option<&str>,
   proxy_url: Option<&Url>,
   cookie_header: &str,
   bound_thread_url: Option<&str>,
@@ -761,7 +653,9 @@ async fn auto_resolve_protocol_approvals(
         approval,
       };
     }
-    let Some(decision) = pick_protocol_auto_approve_decision(provider_id, &approval) else {
+    let Some(decision) =
+      pick_protocol_auto_approve_decision_for_slot(provider_id, &approval, slot_label)
+    else {
       return crate::protocol_client::ProtocolOutcome::NeedsApproval {
         partial_text: base_text,
         thread_url: last_thread_url,
@@ -769,7 +663,7 @@ async fn auto_resolve_protocol_approvals(
       };
     };
     rounds += 1;
-    eprintln!(
+    crate::log_line!(
       "[protocol-auto-approve] {:?} round={} aid={} decision={}",
       provider_id, rounds, approval.approval_id, decision
     );
@@ -992,6 +886,7 @@ impl SessionManager {
         loaded.startup_notice = Some(error);
       }
     }
+    crate::auto_approve::init_audit_log(&app_data_dir);
     crate::providers::sync_custom_providers(&loaded.store.custom_providers);
     let initial_minimize = loaded.store.settings.minimize_to_tray;
     let initial_auto_approve = loaded.store.settings.auto_approve;
@@ -1142,10 +1037,18 @@ impl SessionManager {
         .or_insert(0) += 1;
       locked.recent_muse_activity_ms.insert(base_key.clone(), now_ms());
     }
+    let inline_slot = slot_label(&base_key);
+    let pick_inline = |approval: &DirectApprovalRequest| {
+      pick_protocol_auto_approve_decision_for_slot(
+        &ProviderId::muse(),
+        approval,
+        Some(inline_slot.as_str()),
+      )
+    };
     let muse_auto = crate::protocol_muse::MuseInlineAutoApprove {
       enabled: &self.auto_approve,
       max_rounds: MAX_PROTOCOL_AUTO_APPROVALS,
-      pick_decision: &pick_muse_auto_approve_decision,
+      pick_decision: &pick_inline,
     };
     let res = crate::protocol_muse::send_and_stream_reply_with_auto_approve(
       proxy_url,
@@ -1249,7 +1152,11 @@ impl SessionManager {
                 push_muse_target(sender_key, false);
               }
               if sender_key.provider_id.is_muse() || sender_key.provider_id.is_hark() {
-                if let Some(decision) = pick_protocol_auto_approve_decision(&sender_key.provider_id, ap) {
+                if let Some(decision) = pick_protocol_auto_approve_decision_for_slot(
+                  &sender_key.provider_id,
+                  ap,
+                  Some(slot_label(sender_key).as_str()),
+                ) {
                   if triggered_waiting.insert((m.id.clone(), ap.approval_id.clone())) {
                     group_ap.push((g.id.clone(), m.id.clone(), decision));
                   }
@@ -1274,7 +1181,11 @@ impl SessionManager {
                 push_muse_target(&k, false);
               }
               if pid.is_muse() || pid.is_hark() {
-                if let Some(decision) = pick_protocol_auto_approve_decision(&pid, ap) {
+                if let Some(decision) = pick_protocol_auto_approve_decision_for_slot(
+                  &pid,
+                  ap,
+                  Some(format!("{}:{}", pid.as_str(), c.account_uuid).as_str()),
+                ) {
                   if triggered_waiting.insert((m.id.clone(), ap.approval_id.clone())) {
                     direct_ap.push((pid.clone(), c.account_uuid.clone(), m.id.clone(), decision));
                   }
@@ -1316,10 +1227,17 @@ impl SessionManager {
           if cookie_header.trim().is_empty() {
             continue;
           }
+          let poll_slot = slot_label(&key);
           let _ = crate::protocol_muse::poll_and_decide_pending_approvals(
             proxy_url.as_ref(),
             &cookie_header,
-            pick_muse_auto_approve_decision,
+            |approval: &DirectApprovalRequest| {
+              pick_protocol_auto_approve_decision_for_slot(
+                &ProviderId::muse(),
+                approval,
+                Some(poll_slot.as_str()),
+              )
+            },
           )
           .await;
         }

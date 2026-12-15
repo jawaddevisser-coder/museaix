@@ -1732,7 +1732,11 @@
   }
 
   #[test]
-  fn auto_approve_protocol_handles_multilingual_upload_and_blocks_danger() {
+  fn auto_approve_policy_allowlist_blocks_sensitive_and_unknown() {
+    // Stage 1b (S8): category policy. Read-only/fetch requests are
+    // auto-approved once; sensitive and unknown categories ask a human;
+    // allow_always/allow_session are never auto-selected. The detailed
+    // policy tests live in crate::auto_approve.
     let make_req = |summary: &str, hint: Option<&str>, secret_decision: bool| DirectApprovalRequest {
       provider: "muse".to_string(),
       approval_id: "ap-1".to_string(),
@@ -1762,6 +1766,15 @@
       ],
     };
 
+    // Safe allowlist category.
+    let req = make_req("Allow Muse to fetch tool schema", Some("tool_consent"), false);
+    assert_eq!(
+      pick_protocol_auto_approve_decision(&ProviderId::muse(), &req).as_deref(),
+      Some("allow_once")
+    );
+
+    // Uploading/sharing data with a third party is sensitive now, in any
+    // language (previously auto-approved by the keyword denylist).
     for summary in [
       "Allow Muse to share information with upload.gofile.io?",
       "upload.gofile.io への情報共有を Muse に許可しますか？",
@@ -1769,9 +1782,9 @@
     ] {
       let req = make_req(summary, Some("tool_consent | upload_file"), false);
       assert_eq!(
-        pick_protocol_auto_approve_decision(&ProviderId::muse(), &req).as_deref(),
-        Some("allow_once"),
-        "expected safe multilingual approval to pass: {summary}"
+        pick_protocol_auto_approve_decision(&ProviderId::muse(), &req),
+        None,
+        "expected data-send approval to ask a human: {summary}"
       );
     }
 
@@ -1781,20 +1794,22 @@
       ("Enter account password to continue", None, false),
       ("Fill saved card", Some("card_fill"), false),
       ("Use saved credential", Some("credential"), true),
+      ("Allow Muse to do the thing with the widget?", Some("tool_consent"), false),
     ] {
       let req = make_req(summary, hint, sec);
       assert_eq!(
         pick_protocol_auto_approve_decision(&ProviderId::muse(), &req),
         None,
-        "expected dangerous approval to be blocked: {summary}"
+        "expected sensitive/unknown approval to ask a human: {summary}"
       );
     }
 
+    // Safe category but only persistent grants offered: never auto-pick.
     let mut ext_req = make_req("Allow Muse to fetch tool schema", Some("tool_consent"), false);
     ext_req.options = vec![
       DirectApprovalOption {
-        label: "Approve".to_string(),
-        decision: "approve_once".to_string(),
+        label: "Always allow".to_string(),
+        decision: "allow_always".to_string(),
         destructive: false,
       },
       DirectApprovalOption {
@@ -1804,8 +1819,8 @@
       },
     ];
     assert_eq!(
-      pick_protocol_auto_approve_decision(&ProviderId::muse(), &ext_req).as_deref(),
-      Some("approve_once")
+      pick_protocol_auto_approve_decision(&ProviderId::muse(), &ext_req),
+      None
     );
   }
 

@@ -409,6 +409,7 @@ impl SessionManager {
     };
     let outcome = auto_resolve_protocol_approvals(
       &member_key.provider_id,
+      Some(slot_label(&member_key).as_str()),
       proxy_url.as_ref(),
       &cookie_header,
       bound_thread_url.as_deref(),
@@ -422,7 +423,7 @@ impl SessionManager {
 
     match outcome {
       crate::protocol_client::ProtocolOutcome::Ok(reply) => {
-        eprintln!(
+        crate::log_line!(
           "[protocol] {:?} {} -> Ok (text_len={}, media={})",
           member_key.provider_id,
           member_key.uuid,
@@ -552,7 +553,7 @@ impl SessionManager {
           let _ = self.store_group_submission(group_id, msg_id, None, false, None).await;
         }
         self.invalidate_windows_protocol_cookie_cache(&base_key);
-        eprintln!(
+        crate::log_line!(
           "[protocol] {:?} {} -> NeedsAuth: {}",
           member_key.provider_id, member_key.uuid, reason
         );
@@ -599,7 +600,7 @@ impl SessionManager {
         Some(None)
       }
       crate::protocol_client::ProtocolOutcome::FallbackWebView(reason) => {
-        eprintln!(
+        crate::log_line!(
           "[protocol] {:?} {} -> FallbackWebView: {}",
           member_key.provider_id, member_key.uuid, reason
         );
@@ -680,7 +681,7 @@ impl SessionManager {
       picked
     };
 
-    eprintln!("[smoke] found {} authenticated targets", targets.len());
+    crate::log_line!("[smoke] found {} authenticated targets", targets.len());
     for (pid, uuid, alias, tz, proxy, entry_url) in targets {
       let Ok(url) = Url::parse(&entry_url) else { continue };
       #[cfg(not(target_os = "macos"))]
@@ -699,7 +700,7 @@ impl SessionManager {
           String::new()
         }
       };
-      eprintln!(
+      crate::log_line!(
         "[smoke] testing {:?} '{}' cookie_len={} proxy={:?}",
         pid,
         alias,
@@ -708,7 +709,7 @@ impl SessionManager {
       );
       if pid.is_hark() {
         let sess = crate::protocol_hark::check_session(proxy.as_ref(), &cookie_header).await;
-        eprintln!("[smoke] hark check_session => {:?}", sess);
+        crate::trace_payload!("[smoke] hark check_session => {:?}", sess);
         let reply = crate::protocol_hark::send_and_poll_reply(
           proxy.as_ref(),
           &cookie_header,
@@ -720,7 +721,7 @@ impl SessionManager {
           None,
         )
         .await;
-        eprintln!("[smoke] hark send_and_poll_reply => {:?}", reply);
+        crate::trace_payload!("[smoke] hark send_and_poll_reply => {:?}", reply);
       } else if pid.is_cue() {
         let cookie_all = {
           #[cfg(target_os = "macos")]
@@ -748,7 +749,7 @@ impl SessionManager {
           }
         };
         let sess = crate::protocol_cue::check_session(proxy.as_ref(), &cookie_all).await;
-        eprintln!("[smoke] cue check_session => {:?}", sess);
+        crate::trace_payload!("[smoke] cue check_session => {:?}", sess);
         let reply = crate::protocol_cue::send_and_stream_reply(
           proxy.as_ref(),
           &cookie_all,
@@ -758,7 +759,7 @@ impl SessionManager {
           None,
         )
         .await;
-        eprintln!("[smoke] cue send_and_stream_reply => {:?}", reply);
+        crate::trace_payload!("[smoke] cue send_and_stream_reply => {:?}", reply);
       } else if pid.is_xiaodou() {
         let key_xd = AccountKey {
           provider_id: pid.clone(),
@@ -769,7 +770,7 @@ impl SessionManager {
           .await
           .unwrap_or(cookie_header);
         let st = crate::protocol_xiaodou::fetch_account_status(proxy.as_ref(), &cookie_all).await;
-        eprintln!("[smoke] xiaodou status => {:?}", st);
+        crate::trace_payload!("[smoke] xiaodou status => {:?}", st);
         let reply = crate::protocol_xiaodou::send_and_stream_reply(
           proxy.as_ref(),
           &cookie_all,
@@ -779,14 +780,14 @@ impl SessionManager {
           None,
         )
         .await;
-        eprintln!("[smoke] xiaodou send_and_stream_reply => {:?}", reply);
+        crate::trace_payload!("[smoke] xiaodou send_and_stream_reply => {:?}", reply);
       } else if pid.is_dot() {
         let dot_pdir = {
           let locked = self.inner.lock().await;
           locked.app_data_dir.join("profiles").join(&uuid)
         };
         let sess = crate::protocol_dot::resolve_session_info(&dot_pdir, proxy.as_ref(), &cookie_header).await;
-        eprintln!("[smoke] dot resolve_session_info => {:?}", sess);
+        crate::trace_payload!("[smoke] dot resolve_session_info => {:?}", sess);
         let reply = crate::protocol_dot::send_and_stream_reply_with_profile(
           &dot_pdir,
           proxy.as_ref(),
@@ -796,10 +797,10 @@ impl SessionManager {
           None,
         )
         .await;
-        eprintln!("[smoke] dot send_and_stream_reply => {:?}", reply);
+        crate::trace_payload!("[smoke] dot send_and_stream_reply => {:?}", reply);
       } else {
         let auth = crate::protocol_muse::auth_check(proxy.as_ref(), &cookie_header).await;
-        eprintln!("[smoke] muse auth_check => {:?}", auth);
+        crate::trace_payload!("[smoke] muse auth_check => {:?}", auth);
         let reply = crate::protocol_muse::send_and_stream_reply(
           proxy.as_ref(),
           &cookie_header,
@@ -808,10 +809,10 @@ impl SessionManager {
           None,
         )
         .await;
-        eprintln!("[smoke] muse send_and_stream_reply => {:?}", reply);
+        crate::trace_payload!("[smoke] muse send_and_stream_reply => {:?}", reply);
       }
     }
-    eprintln!("[smoke] done, exiting");
+    crate::log_line!("[smoke] done, exiting");
     app.exit(0);
   }
 

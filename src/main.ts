@@ -6910,7 +6910,11 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
         <span class="setting-label">${isMobile ? t("自动审批权限请求（协议模式）") : t("自动审批权限请求（前台与后台保活账号）")}</span>
         <input id="modal-auto-approve-checkbox" class="setting-checkbox" type="checkbox" ${modal.autoApprove ? "checked" : ""} ${saving ? "disabled" : ""} />
       </label>
-      <div class="modal-hint">${isMobile ? t("开启后，单聊/群聊协议模式的工具授权请求将自动允许，并跳过删除/退出/支付等高危操作。") : t("开启后，单聊/群聊协议模式与保活网页的工具授权请求将自动允许，并跳过删除/退出/支付等高危操作。")}</div>
+      <div class="modal-hint">${t("默认关闭。开启后仅自动允许一次明确安全的只读请求（抓取/读取/搜索/浏览/下载）；支付、删除、退出登录、安全变更、上传/发送数据、运行命令等敏感操作与无法识别的请求一律等待你手动确认；永不自动选择“始终允许/本次会话允许”。每次决定都会写入审计日志。关闭此开关即全局暂停。")}</div>
+      <div class="preset-chips">
+        <button id="modal-auto-approve-audit" class="btn mini-test-btn" type="button">${tHtml("查看自动审批审计日志")}</button>
+      </div>
+      <div id="modal-auto-approve-audit-view" class="modal-hint" style="white-space:pre-wrap;word-break:break-all;max-height:220px;overflow:auto"></div>
       <label class="setting-row" for="modal-protocol-transport-checkbox">
         <span class="setting-label">${tHtml("启用协议直连加速（Hark / Muse / Cue / 小豆，失败自动回退 WebView）")}</span>
         <input id="modal-protocol-transport-checkbox" class="setting-checkbox" type="checkbox" ${modal.enableProtocolTransport ? "checked" : ""} ${saving ? "disabled" : ""} />
@@ -19442,6 +19446,17 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
   document.querySelector<HTMLInputElement>("#modal-auto-approve-checkbox")?.addEventListener("change", (ev) => {
     if (modal.kind === "settings") {
       modal.autoApprove = (ev.currentTarget as HTMLInputElement).checked;
+    }
+  });
+
+  document.querySelector("#modal-auto-approve-audit")?.addEventListener("click", async () => {
+    const view = document.querySelector<HTMLElement>("#modal-auto-approve-audit-view");
+    if (!view) return;
+    try {
+      const lines = await invoke<string[]>("get_auto_approve_audit_log", { limit: 50 });
+      view.textContent = lines.length ? lines.join("\n") : t("暂无审计记录");
+    } catch (err) {
+      view.textContent = String(err);
     }
   });
 

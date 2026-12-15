@@ -3,7 +3,9 @@ mod browser_bridge;
 mod desktop_tools;
 mod extensions;
 mod group_orchestrator;
+mod auto_approve;
 mod group_transport;
+mod log_redact;
 #[cfg(desktop)]
 mod im_channel;
 #[cfg(desktop)]
@@ -1317,6 +1319,18 @@ async fn update_app_settings(
       download_directory,
     )
     .await
+}
+
+/// Stage 1b (S8): tail of the persistent Auto Approve audit log
+/// (auto-approve-audit.jsonl in the app data directory), newest last.
+/// Manager window only; entries contain no secrets (summaries are
+/// redacted before they are written).
+#[tauri::command]
+fn get_auto_approve_audit_log(webview: tauri::Webview, limit: Option<usize>) -> Result<Vec<String>, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以查看自动审批审计日志".to_string());
+  }
+  Ok(crate::auto_approve::read_audit_tail(limit.unwrap_or(100).min(500)))
 }
 
 #[tauri::command]
@@ -3209,6 +3223,7 @@ pub fn run() {
       dismiss_notice,
       trigger_quota_sync,
       update_app_settings,
+      get_auto_approve_audit_log,
       test_reply_notification,
       switch_direct_chat_topic,
       delete_direct_chat_topic,
