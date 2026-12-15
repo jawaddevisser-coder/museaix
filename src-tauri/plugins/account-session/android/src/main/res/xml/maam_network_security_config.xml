@@ -1,4 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+  MuseAIX network security policy (Stage 1b, S5).
+
+  Cleartext HTTP is denied globally for the Java/WebView stack. The only
+  exception is loopback (localhost / 127.0.0.1), which local helper servers
+  bound to 127.0.0.1 may need. Consequences:
+  - HTTPS origins (account login pages, provider APIs, sync over HTTPS,
+    updater) are unaffected.
+  - HTTP to a LAN IP (e.g. opening an http://192.168.x.x page in an account
+    WebView, or a Java-side fetch to a LAN host) is blocked. Use HTTPS, or
+    the app's native sync paths, which validate URLs separately and only
+    allow HTTP to local/private hosts.
+  - This config governs Android's Java network stack and WebView. Native
+    Rust HTTP clients do not consult it; their URL validation lives in the
+    Rust sync code.
+-->
 <network-security-config>
-    <base-config cleartextTrafficPermitted="true" />
+    <base-config cleartextTrafficPermitted="false" />
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">localhost</domain>
+        <domain includeSubdomains="false">127.0.0.1</domain>
+    </domain-config>
 </network-security-config>

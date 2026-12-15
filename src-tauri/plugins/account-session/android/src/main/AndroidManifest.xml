@@ -1,12 +1,21 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Permission audit (Stage 1b, S6). Kept permissions map to retained
+         features; removed: ACCESS_NETWORK_STATE (no code reads network
+         state), WRITE_EXTERNAL_STORAGE/READ_EXTERNAL_STORAGE legacy
+         storage (downloads use MediaStore on API 29+ and the app-specific
+         directory below that). RECEIVE_BOOT_COMPLETED and WAKE_LOCK from
+         the notification plugin are removed in the final manifest by
+         scripts/sync-android-resources.mjs because no scheduled
+         notifications are used. -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Updater self-install of the downloaded APK (user-confirmed). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- QR scanning and camera use inside account WebViews. -->
     <uses-permission android:name="android.permission.CAMERA" />
+    <!-- Voice/video input inside account WebViews. -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
-    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 

@@ -2203,7 +2203,11 @@ class AccountWebActivity : AppCompatActivity() {
                 mediaPlaybackRequiresUserGesture = false
                 useWideViewPort = true
                 loadWithOverviewMode = true
-                mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                // Stage 1b (S5): never load cleartext subresources into
+                // HTTPS account origins. Login/provider pages are HTTPS;
+                // if a provider page ever needs an HTTP subresource it
+                // will be blocked rather than silently downgraded.
+                mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
                 val cleanUa = sanitizeAndroidUserAgent(userAgentString)
                 if (cleanUa != userAgentString) {
                     userAgentString = cleanUa
