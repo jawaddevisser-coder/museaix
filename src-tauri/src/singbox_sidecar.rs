@@ -1260,44 +1260,32 @@ fn format_error_chain(err: &(dyn std::error::Error + 'static)) -> String {
 
 async fn send_subscription_get(
   url: &str,
-  accept_invalid_certs: bool,
   no_proxy: bool,
   user_agent: &str,
 ) -> Result<reqwest::Response, reqwest::Error> {
-  let mut builder = if accept_invalid_certs {
-    reqwest::Client::builder()
-      .danger_accept_invalid_certs(true)
-      .http1_only()
-      .no_gzip()
-      .no_deflate()
-  } else {
-    crate::platform::new_reqwest_client_builder()
-  }
-  .connect_timeout(Duration::from_secs(6))
-  .timeout(Duration::from_secs(12))
-  .user_agent(user_agent);
+  // Stage 1b (S12): TLS verification is always on for subscription
+  // fetch; there is no accept-invalid-certs option or fallback.
+  let mut builder = crate::platform::new_reqwest_client_builder()
+    .connect_timeout(Duration::from_secs(6))
+    .timeout(Duration::from_secs(12))
+    .user_agent(user_agent);
   if no_proxy {
     builder = builder.no_proxy();
   }
   let client = builder.build()?;
-  let mut req = client
+  client
     .get(url)
-    .header(reqwest::header::ACCEPT, "*/*");
-  if accept_invalid_certs {
-    req = req
-      .header(reqwest::header::ACCEPT_ENCODING, "identity")
-      .header(reqwest::header::CONNECTION, "close");
-  }
-  req.send().await
+    .header(reqwest::header::ACCEPT, "*/*")
+    .send()
+    .await
 }
 
 async fn fetch_via_reqwest(
   url: &str,
-  accept_invalid_certs: bool,
   no_proxy: bool,
   user_agent: &str,
 ) -> Result<Vec<SubscriptionNode>, String> {
-  let mut resp = send_subscription_get(url, accept_invalid_certs, no_proxy, user_agent)
+  let mut resp = send_subscription_get(url, no_proxy, user_agent)
     .await
     .map_err(|e| format!("拉取订阅失败: {}", format_error_chain(&e)))?;
   let status = resp.status();
@@ -1343,7 +1331,7 @@ async fn fetch_via_system_curl(url: &str, user_agent: &str) -> Result<Vec<Subscr
     let mut cmd = std::process::Command::new("curl");
     cmd
       .args([
-        "-sSLk",
+        "-sSL",
         "--compressed",
         "--max-time",
         "25",
@@ -1382,11 +1370,10 @@ async fn fetch_via_system_curl(url: &str, user_agent: &str) -> Result<Vec<Subscr
 
 async fn race_subscription_fetch(
   url: &str,
-  accept_invalid_certs: bool,
   user_agent: &str,
 ) -> Result<Vec<SubscriptionNode>, String> {
-  let f_proxy = fetch_via_reqwest(url, accept_invalid_certs, false, user_agent);
-  let f_direct = fetch_via_reqwest(url, accept_invalid_certs, true, user_agent);
+  let f_proxy = fetch_via_reqwest(url, false, user_agent);
+  let f_direct = fetch_via_reqwest(url, true, user_agent);
   tokio::pin!(f_proxy);
   tokio::pin!(f_direct);
   tokio::select! {
@@ -1417,7 +1404,7 @@ pub async fn fetch_subscription_nodes(source: &str) -> Result<Vec<SubscriptionNo
       let phase_timeout = Duration::from_secs(9);
       let first_err = match tokio::time::timeout(
         phase_timeout,
-        race_subscription_fetch(trimmed, false, SUBSCRIPTION_PRIMARY_UA),
+        race_subscription_fetch(trimmed, SUBSCRIPTION_PRIMARY_UA),
       )
       .await
       {
@@ -1427,28 +1414,17 @@ pub async fn fetch_subscription_nodes(source: &str) -> Result<Vec<SubscriptionNo
       };
       if let Ok(Ok(nodes)) = tokio::time::timeout(
         phase_timeout,
-        race_subscription_fetch(trimmed, false, SUBSCRIPTION_FALLBACK_UA),
+        race_subscription_fetch(trimmed, SUBSCRIPTION_FALLBACK_UA),
       )
       .await
       {
         return Ok(nodes);
       }
-      if let Ok(Ok(nodes)) = tokio::time::timeout(
-        Duration::from_secs(7),
-        race_subscription_fetch(trimmed, true, SUBSCRIPTION_PRIMARY_UA),
-      )
-      .await
-      {
-        return Ok(nodes);
-      }
-      if let Ok(Ok(nodes)) = tokio::time::timeout(
-        Duration::from_secs(7),
-        race_subscription_fetch(trimmed, true, SUBSCRIPTION_FALLBACK_UA),
-      )
-      .await
-      {
-        return Ok(nodes);
-      }
+      // Stage 1b (S12): no automatic TLS-verification-off fallback.
+      // Subscription fetch always verifies certificates; a provider
+      // with a broken/self-signed certificate fails closed instead of
+      // silently downgrading. (Previously this retried with
+      // danger_accept_invalid_certs and curl -k.)
       #[cfg(desktop)]
       {
         if let Ok(Ok(nodes)) = tokio::time::timeout(
@@ -2597,7 +2573,7 @@ mod desktop_runtime {
         );
         for (idx, reason) in &invalid_indices {
           let (_, n, _) = &active_items[*idx];
-          eprintln!("[sing-box] skipped invalid node {} ({}): {}", n.name, n.protocol, reason);
+          crate::log_line!("[sing-box] skipped invalid node {} ({}): {}", n.name, n.protocol, reason);
         }
         active_items = valid_indices
           .into_iter()

@@ -235,7 +235,7 @@ pub fn encrypt_store_secrets(
       return;
     }
     if is_masked_secret(value) {
-      eprintln!("[secure-storage] masked sentinel reached persistence for {aad}; clearing");
+      crate::log_line!("[secure-storage] masked sentinel reached persistence for {aad}; clearing");
       value.clear();
       return;
     }
@@ -575,7 +575,7 @@ pub fn resolve_file_secret_key(app_data_dir: &Path) -> Result<SecretKey, String>
       crate::storage::now_ms() / 1000
     ));
     let _ = fs::rename(&path, &backup);
-    eprintln!("[secure-storage] corrupt {DEK_FILE} moved aside; generating a new key");
+    crate::log_line!("[secure-storage] corrupt {DEK_FILE} moved aside; generating a new key");
   }
   let key = SecretKey::generate();
   write_private_file(&path, key.as_bytes())?;
@@ -610,10 +610,10 @@ pub fn resolve_android_secret_key(
           return (SecretKey::from_bytes(key), None);
         }
         Ok(_) => {
-          eprintln!("[secure-storage] unwrapped DEK has unexpected length");
+          crate::log_line!("[secure-storage] unwrapped DEK has unexpected length");
         }
         Err(err) => {
-          eprintln!("[secure-storage] Android Keystore unwrap failed: {err}");
+          crate::log_line!("[secure-storage] Android Keystore unwrap failed: {err}");
         }
       }
       // Unwrap failed (e.g. Keystore key invalidated). Preserve the wrapped
@@ -648,7 +648,7 @@ fn generate_and_wrap_android_key(
   match crate::platform::mobile::wrap_secret_key(app, &key_b64) {
     Ok(wrapped) => {
       if let Err(err) = write_private_file(&wrapped_dek_path(app_data_dir), wrapped.as_bytes()) {
-        eprintln!("[secure-storage] failed to store wrapped DEK: {err}");
+        crate::log_line!("[secure-storage] failed to store wrapped DEK: {err}");
         return (
           key,
           Some("本地密钥存储初始化失败，同步密码/令牌可能无法跨重启保存".to_string()),
@@ -657,7 +657,7 @@ fn generate_and_wrap_android_key(
       (key, None)
     }
     Err(err) => {
-      eprintln!("[secure-storage] Android Keystore wrap failed: {err}");
+      crate::log_line!("[secure-storage] Android Keystore wrap failed: {err}");
       (
         key,
         Some("本地密钥存储初始化失败（Android Keystore），同步密码/令牌可能无法跨重启保存".to_string()),

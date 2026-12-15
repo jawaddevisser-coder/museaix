@@ -1350,13 +1350,13 @@ impl MuseNoiseConn {
         Ok((st, bytes)) if (200..300).contains(&st) => {
           let len = bytes.len();
           if let Some(res) = extract_payload_bytes(bytes) {
-            eprintln!("[muse-media] fetched GET {} ({} bytes)", raw_endpoint, res.0.len());
+            crate::log_line!("[muse-media] fetched GET {} ({} bytes)", raw_endpoint, res.0.len());
             return Some(res);
           }
-          eprintln!("[muse-media] GET {} returned {} empty/oversize ({} bytes)", raw_endpoint, st, len);
+          crate::log_line!("[muse-media] GET {} returned {} empty/oversize ({} bytes)", raw_endpoint, st, len);
         }
-        Ok((st, _)) => eprintln!("[muse-media] GET {} HTTP {}", raw_endpoint, st),
-        Err(err) => eprintln!("[muse-media] GET {} err: {}", raw_endpoint, err),
+        Ok((st, _)) => crate::log_line!("[muse-media] GET {} HTTP {}", raw_endpoint, st),
+        Err(err) => crate::log_line!("[muse-media] GET {} err: {}", raw_endpoint, err),
       }
 
       for candidate_path in [&abs_fs_path, cand_rel] {
@@ -1373,12 +1373,12 @@ impl MuseNoiseConn {
         {
           Ok((st, bytes)) if (200..300).contains(&st) => {
             if let Some(res) = extract_payload_bytes(bytes) {
-              eprintln!("[muse-media] fetched POST /fs/read {} ({} bytes)", candidate_path, res.0.len());
+              crate::log_line!("[muse-media] fetched POST /fs/read {} ({} bytes)", candidate_path, res.0.len());
               return Some(res);
             }
           }
-          Ok((st, _)) => eprintln!("[muse-media] POST /fs/read {} HTTP {}", candidate_path, st),
-          Err(err) => eprintln!("[muse-media] POST /fs/read {} err: {}", candidate_path, err),
+          Ok((st, _)) => crate::log_line!("[muse-media] POST /fs/read {} HTTP {}", candidate_path, st),
+          Err(err) => crate::log_line!("[muse-media] POST /fs/read {} err: {}", candidate_path, err),
         }
       }
 
@@ -1390,7 +1390,7 @@ impl MuseNoiseConn {
         {
           if (200..300).contains(&st) {
             if let Some(res) = extract_payload_bytes(bytes) {
-              eprintln!("[muse-media] fetched GET {} ({} bytes)", thumb_endpoint, res.0.len());
+              crate::log_line!("[muse-media] fetched GET {} ({} bytes)", thumb_endpoint, res.0.len());
               return Some(res);
             }
           }
@@ -1408,11 +1408,11 @@ impl MuseNoiseConn {
     {
       Ok((status, val)) if (200..300).contains(&status) => val,
       Ok((status, val)) => {
-        eprintln!("[muse-approval] GET /approvals HTTP {}: {}", status, val);
+        crate::trace_payload!("[muse-approval] GET /approvals HTTP {}: {}", status, val);
         return Vec::new();
       }
       Err(err) => {
-        eprintln!("[muse-approval] GET /approvals err: {}", err);
+        crate::log_line!("[muse-approval] GET /approvals err: {}", err);
         return Vec::new();
       }
     };
@@ -3367,7 +3367,7 @@ async fn resolve_muse_media_candidates(
           } else {
             fallback_url.clone()
           };
-          eprintln!("[muse-media] daemon path {} fell back to HTTP url (data={})", path, final_url.starts_with("data:"));
+          crate::log_line!("[muse-media] daemon path {} fell back to HTTP url (data={})", path, final_url.starts_with("data:"));
           if !state.media.iter().any(|existing| existing.url == final_url) {
             state.media.push(GroupMediaAttachment {
               kind: cand.kind,
@@ -3573,17 +3573,17 @@ async fn finalize_muse_reply_media(
       if !hist_cands.is_empty() {
         resolve_muse_media_candidates(conn, proxy_url, cookie_header, hist_cands, state).await;
       }
-      eprintln!(
+      crate::log_line!(
         "[muse-media] /chat/history fallback candidates={} resolved_media={}",
         cand_count,
         state.media.len()
       );
     }
     Ok((st, _)) => {
-      eprintln!("[muse-media] /chat/history fallback HTTP {}", st);
+      crate::log_line!("[muse-media] /chat/history fallback HTTP {}", st);
     }
     Err(err) => {
-      eprintln!("[muse-media] /chat/history fallback err: {}", err);
+      crate::log_line!("[muse-media] /chat/history fallback err: {}", err);
     }
   }
   state.reply_text = strip_muse_sandbox_markdown_placeholders(&state.reply_text);
@@ -3728,7 +3728,7 @@ async fn try_handle_muse_approval(
                 state.last_meaningful_event_at = Instant::now();
                 *idle_deadline =
                   (tokio::time::Instant::now() + Duration::from_secs(75)).min(hard_deadline);
-                eprintln!(
+                crate::log_line!(
                   "[muse-auto-approve] inline resolved round={} aid={} decision={} status={}",
                   *auto_rounds, aid, decision, status
                 );
@@ -3737,13 +3737,13 @@ async fn try_handle_muse_approval(
               if status == 401 || status == 403 {
                 return Some(ProtocolOutcome::NeedsAuth("Muse 登录已过期".to_string()));
               }
-              eprintln!(
+              crate::trace_payload!(
                 "[muse-auto-approve] inline decide HTTP {} aid={}: {}",
                 status, aid, resp_val
               );
             }
             Err(err) => {
-              eprintln!("[muse-auto-approve] inline decide err aid={}: {}", aid, err);
+              crate::log_line!("[muse-auto-approve] inline decide err aid={}: {}", aid, err);
             }
           }
         }
@@ -3932,7 +3932,7 @@ async fn process_muse_event_line(
       }
       let code = apply_root_agent_status_update(state, payload);
       if status_sig_changed {
-        eprintln!(
+        crate::log_line!(
           "[muse-stream] agent.status root act={} sub={} saw_done={}",
           code, state.active_subagent_count, state.saw_message_done
         );
@@ -4051,7 +4051,7 @@ async fn process_muse_event_line(
         }
       }
       if !media_candidates.is_empty() {
-        eprintln!("[muse-media] delta.message_done candidates={}", media_candidates.len());
+        crate::log_line!("[muse-media] delta.message_done candidates={}", media_candidates.len());
         resolve_muse_media_candidates(conn, proxy_url, cookie_header, media_candidates, state).await;
       }
       if is_subagent {
@@ -4174,7 +4174,7 @@ async fn process_muse_event_line(
           state.settle_deadline = Some(tokio::time::Instant::now() + Duration::from_millis(wait_ms));
         }
       }
-      eprintln!(
+      crate::log_line!(
         "[muse-stream] delta.message_done bubbles={} active_sub={} act={} chat_ended={} settle={}",
         state.root_completed_bubbles,
         state.active_subagent_count,
@@ -4202,7 +4202,7 @@ async fn process_muse_event_line(
         }
       }
       if !media_cands.is_empty() {
-        eprintln!("[muse-media] message.assistant candidates={}", media_cands.len());
+        crate::log_line!("[muse-media] message.assistant candidates={}", media_cands.len());
         resolve_muse_media_candidates(conn, proxy_url, cookie_header, media_cands, state).await;
       }
       if is_subagent {
@@ -4235,7 +4235,7 @@ async fn process_muse_event_line(
           state.settle_deadline = Some(tokio::time::Instant::now() + Duration::from_millis(wait_ms));
         }
       }
-      eprintln!(
+      crate::log_line!(
         "[muse-stream] message.assistant bubbles={} active_sub={} act={} chat_ended={} settle={}",
         state.root_completed_bubbles,
         state.active_subagent_count,
@@ -4280,7 +4280,7 @@ async fn process_muse_event_line(
           }
         }
         if !extra_cands.is_empty() {
-          eprintln!("[muse-media] event={} candidates={}", ev_name, extra_cands.len());
+          crate::log_line!("[muse-media] event={} candidates={}", ev_name, extra_cands.len());
           resolve_muse_media_candidates(conn, proxy_url, cookie_header, extra_cands, state).await;
         }
       }
@@ -4371,7 +4371,7 @@ async fn process_muse_event_line(
             return None;
           }
         }
-        eprintln!("[muse-event] ignored non-pending event: {}", ev_name);
+        crate::log_line!("[muse-event] ignored non-pending event: {}", ev_name);
       }
       None
     }
@@ -4527,7 +4527,7 @@ async fn stream_muse_reply(
         }
         if !state.reply_text.trim().is_empty() || !state.media.is_empty() {
           finalize_muse_reply_media(conn, proxy_url, cookie_header, &mut state).await;
-          eprintln!(
+          crate::log_line!(
             "[muse-stream] exit reason=settle elapsed={}s text_len={} media={}",
             started_at.elapsed().as_secs(),
             state.reply_text.len(),
@@ -4625,7 +4625,7 @@ async fn stream_muse_reply(
             continue;
           }
           finalize_muse_reply_media(conn, proxy_url, cookie_header, &mut state).await;
-          eprintln!(
+          crate::log_line!(
             "[muse-stream] exit reason=quiet_timeout elapsed={}s bubbles={} text_len={} media={}",
             started_at.elapsed().as_secs(),
             state.root_completed_bubbles,
@@ -4659,7 +4659,7 @@ async fn stream_muse_reply(
             }
             if !state.reply_text.trim().is_empty() || !state.media.is_empty() {
               finalize_muse_reply_media(conn, proxy_url, cookie_header, &mut state).await;
-              eprintln!(
+              crate::log_line!(
                 "[muse-stream] exit reason=settle_after_timeout elapsed={}s text_len={} media={}",
                 started_at.elapsed().as_secs(),
                 state.reply_text.len(),
@@ -4855,7 +4855,7 @@ async fn stream_muse_reply(
 
   if !state.reply_text.trim().is_empty() || !state.media.is_empty() {
     finalize_muse_reply_media(conn, proxy_url, cookie_header, &mut state).await;
-    eprintln!(
+    crate::log_line!(
       "[muse-stream] exit reason=loop_end elapsed={}s bubbles={} text_len={} media={}",
       started_at.elapsed().as_secs(),
       state.root_completed_bubbles,
@@ -4868,7 +4868,7 @@ async fn stream_muse_reply(
       thread_url: None,
     })
   } else {
-    eprintln!(
+    crate::log_line!(
       "[muse-stream] exit reason=fallback_empty elapsed={}s",
       started_at.elapsed().as_secs()
     );

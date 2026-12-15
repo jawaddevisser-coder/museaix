@@ -6,12 +6,16 @@ use tauri::AppHandle;
 use tauri::Emitter;
 use url::Url;
 
+// Stage 1b (S10): updates come from the MuseAIX fork, never upstream.
+// A SHA-256 digest is mandatory: installation fails closed when the
+// digest is missing/invalid or does not match the downloaded package.
 const LATEST_MANIFEST_URL: &str =
-  "https://github.com/ldjx7/multi-agent-account-manager/releases/latest/download/latest.json";
+  "https://github.com/jawaddevisser-coder/museaix/releases/latest/download/latest.json";
 const GITHUB_LATEST_API_URL: &str =
-  "https://api.github.com/repos/ldjx7/multi-agent-account-manager/releases/latest";
+  "https://api.github.com/repos/jawaddevisser-coder/museaix/releases/latest";
 const RELEASES_PAGE_URL: &str =
-  "https://github.com/ldjx7/multi-agent-account-manager/releases";
+  "https://github.com/jawaddevisser-coder/museaix/releases";
+const FORK_REPO_PATH_PREFIX: &str = "/jawaddevisser-coder/museaix/";
 
 static UPDATE_IN_FLIGHT: AtomicBool = AtomicBool::new(false);
 
@@ -176,6 +180,14 @@ fn validate_download_url(raw: &str) -> Result<Url, String> {
   let host = parsed.host_str().ok_or_else(|| "更新地址缺少主机名".to_string())?;
   if !is_allowed_github_host(host) {
     return Err(format!("不支持的更新源主机: {host}"));
+  }
+  // Direct github.com downloads must come from the MuseAIX fork repo;
+  // release-asset CDN hosts (*.githubusercontent.com) carry opaque paths
+  // and are covered by the mandatory SHA-256 check instead.
+  if host.eq_ignore_ascii_case("github.com")
+    && !parsed.path().starts_with(FORK_REPO_PATH_PREFIX)
+  {
+    return Err("更新包必须来自 MuseAIX 官方仓库".to_string());
   }
   Ok(parsed)
 }
@@ -452,9 +464,12 @@ async fn download_to_updates_cache(
   std::fs::create_dir_all(&updates_dir).map_err(|e| format!("创建更新目录失败: {e}"))?;
 
   let dest_path = updates_dir.join(filename);
-  let expected_hex = extract_sha256_digest(expected_sha256);
+  // Fail closed: no digest, no install (Stage 1b, S10).
+  let expected_hex = extract_sha256_digest(expected_sha256)
+    .ok_or_else(|| "更新包缺少 SHA-256 校验值，已拒绝安装".to_string())?;
 
-  if let Some(ref want) = expected_hex {
+  {
+    let want = &expected_hex;
     if dest_path.is_file() {
       if let Ok(actual) = compute_file_sha256_hex(&dest_path) {
         if actual == *want {
@@ -528,11 +543,9 @@ async fn download_to_updates_cache(
   );
 
   let actual_hex = format!("{:x}", hasher.finalize());
-  if let Some(want) = expected_hex {
-    if actual_hex != want {
-      let _ = std::fs::remove_file(&part_path);
-      return Err("更新包 SHA-256 校验失败，请重试".to_string());
-    }
+  if actual_hex != expected_hex {
+    let _ = std::fs::remove_file(&part_path);
+    return Err("更新包 SHA-256 校验失败，请重试".to_string());
   }
 
   if dest_path.exists() {
@@ -829,6 +842,13 @@ pub async fn download_and_install_update(
   req: InstallUpdateRequest,
 ) -> Result<InstallUpdateOutcome, String> {
   let validated_url = validate_download_url(&req.download_url)?;
+  // Fail closed before any download: a valid SHA-256 digest is required
+  // on every platform (verified after download on desktop/Android; on
+  // iOS the package is installed manually, so the digest is surfaced by
+  // the release and must at least be present).
+  if extract_sha256_digest(req.sha256.as_deref()).is_none() {
+    return Err("更新包缺少 SHA-256 校验值，已拒绝安装".to_string());
+  }
   let _guard = UpdateLockGuard::try_acquire()?;
   let current_version = app.package_info().version.to_string();
   let user_agent = format!("multi-agent-account-manager/{current_version}");

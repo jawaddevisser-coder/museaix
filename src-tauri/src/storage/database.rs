@@ -524,12 +524,12 @@ impl Database {
           .connection
           .execute_batch("PRAGMA wal_checkpoint(TRUNCATE); VACUUM;")
         {
-          eprintln!("密钥迁移后清理旧数据页失败：{error}");
+          crate::log_line!("密钥迁移后清理旧数据页失败：{error}");
         }
         for stale in [&legacy, &backup] {
           if stale.try_exists().unwrap_or(false) {
             if let Err(error) = fs::remove_file(stale) {
-              eprintln!("删除旧明文数据文件失败 {}：{error}", stale.display());
+              crate::log_line!("删除旧明文数据文件失败 {}：{error}", stale.display());
             }
           }
         }

@@ -871,13 +871,22 @@ class AccountSessionPlugin(private val activity: Activity) : Plugin(activity) {
             val updatesDir = File(activity.cacheDir, "updates").apply { mkdirs() }
             val targetFile = File(updatesDir, safeName)
             val partFile = File(updatesDir, "$safeName.part")
-            val expectedSha = args.sha256?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+            // Stage 1b (S10): SHA-256 digest is mandatory; fail closed
+            // when it is missing or malformed.
+            val expectedSha = args.sha256?.trim()?.lowercase()
+                ?.takeIf { it.matches(Regex("[0-9a-f]{64}")) }
 
             try {
-                val canReuse = targetFile.exists() && targetFile.length() > 0L && (
-                    (expectedSha != null && computeSha256Hex(targetFile) == expectedSha) ||
-                        (expectedSha == null && lastDownloadedUrl == args.url && lastDownloadedPath == targetFile.absolutePath)
-                )
+                if (expectedSha == null) {
+                    throw IllegalStateException(
+                        AccountSessionLanguage.text(
+                            "更新包缺少 SHA-256 校验值，已拒绝安装",
+                            "Update package has no SHA-256 digest; installation refused.",
+                        ),
+                    )
+                }
+                val canReuse = targetFile.exists() && targetFile.length() > 0L &&
+                    computeSha256Hex(targetFile) == expectedSha
 
                 if (!canReuse) {
                     AccountSessionCoordinator.emitUpdateProgress(
@@ -936,7 +945,7 @@ class AccountSessionPlugin(private val activity: Activity) : Plugin(activity) {
                         message = AccountSessionLanguage.text("正在校验安装包完整性...", "Verifying installer integrity…"),
                     )
                     val actualSha = digest.digest().joinToString("") { "%02x".format(it) }
-                    if (expectedSha != null && actualSha != expectedSha) {
+                    if (actualSha != expectedSha) {
                         partFile.delete()
                         throw IllegalStateException(AccountSessionLanguage.text("安装包 SHA-256 校验失败，请重试", "Installer SHA-256 verification failed. Please retry."))
                     }

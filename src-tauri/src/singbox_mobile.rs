@@ -303,7 +303,7 @@ pub async fn sync_runtime(pools: &[ProxyPool], enable_ipv6: bool) -> Result<(), 
         let (valid_idx, invalid_idx) = partition_valid_nodes_mobile(&node_refs, enable_ipv6);
         for (idx, reason) in &invalid_idx {
           let (_, n) = &active_entries[*idx];
-          eprintln!(
+          crate::log_line!(
             "[sing-box-mobile] skipped invalid node {} ({}): {}",
             n.name, n.protocol, reason
           );

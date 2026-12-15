@@ -1191,7 +1191,7 @@ impl SessionManager {
           }
         }
         Err(err) => {
-          eprintln!(
+          crate::log_line!(
             "[sync-cookie-import] failed {:?} {}: {}",
             key.provider_id, key.uuid, err
           );
@@ -1212,7 +1212,7 @@ impl SessionManager {
           }
         }
         Err(err) => {
-          eprintln!("[sync-dot-oauth-import] failed {}: {}", key.uuid, err);
+          crate::log_line!("[sync-dot-oauth-import] failed {}: {}", key.uuid, err);
           if first_cookie_err.is_none() {
             first_cookie_err = Some(err);
           }

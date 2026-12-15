@@ -404,12 +404,12 @@ pub async fn check_session(
     None
   };
   if trace {
-    eprintln!("[cue-trace] UserInfo={data}");
+    crate::trace_payload!("[cue-trace] UserInfo={data}");
     if let Some(ref cv) = credits_val {
-      eprintln!("[cue-trace] GetAvailableCredits={cv}");
+      crate::trace_payload!("[cue-trace] GetAvailableCredits={cv}");
     }
     if let Some(ref fq) = free_quota_val {
-      eprintln!("[cue-trace] GetFreeQuota={fq}");
+      crate::trace_payload!("[cue-trace] GetFreeQuota={fq}");
     }
   }
 
@@ -1470,7 +1470,7 @@ pub async fn send_and_stream_reply_with_meta(
     };
   let trace = std::env::var("MAAM_CUE_TRACE").as_deref() == Ok("1");
   if trace {
-    eprintln!(
+    crate::log_line!(
       "[cue-trace] session_uid={} thread_url={} token_len={}",
       session_uid,
       thread_url,
@@ -1549,7 +1549,7 @@ pub async fn send_and_stream_reply_with_meta(
       Ok(Some(Ok(Message::Text(t)))) => {
         last_activity = Instant::now();
         if trace {
-          eprintln!("[cue-trace] ws-in: {}", &t[..t.len().min(500)]);
+          crate::trace_payload!("[cue-trace] ws-in: {}", &t[..t.len().min(500)]);
         }
         if t == "2" {
           let _ = ws.send(Message::Text("3".into())).await;
@@ -1609,7 +1609,7 @@ pub async fn send_and_stream_reply_with_meta(
     if let Some(err) = acc.error_msg {
       return ProtocolOutcome::FallbackWebView(err);
     }
-    eprintln!(
+    crate::log_line!(
       "[cue-ws] empty reply for session={} user_acked={} seen_running={} settled={}",
       session_uid, acc.user_msg_acked, acc.seen_running, acc.settled
     );
