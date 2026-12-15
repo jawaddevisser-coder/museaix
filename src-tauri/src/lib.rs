@@ -1006,8 +1006,10 @@ async fn set_app_language(
   if webview.label() != "manager" {
     return Err("Only the account manager can change the app language".to_string());
   }
+  // Native strings only exist in zh/en; Indonesian UI uses the English
+  // native strings (frontend messages are translated in src/locales/id.ts).
   let english = match language.as_str() {
-    "en" => true,
+    "en" | "id" => true,
     "zh-CN" => false,
     _ => return Err("Unsupported app language".to_string()),
   };
