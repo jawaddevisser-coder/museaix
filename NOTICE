@@ -1,0 +1,17 @@
+MuseAIX
+Copyright 2026 Jawwad
+
+MuseAIX is a third-party application. It is not the official Muse app, is not
+affiliated with, endorsed by, or sponsored by Meta or the Muse team, and does
+not claim any such affiliation.
+
+MuseAIX is based on multi-agent-account-manager ("Diehao") by ldjx7,
+Copyright 2026 ldjx7, licensed under the Apache License, Version 2.0.
+Upstream: https://github.com/ldjx7/multi-agent-account-manager
+Baseline commit: 86049d670bdad731fc23c75c91815340e1fcc2c0
+A copy of the Apache License 2.0 is included in the LICENSE file.
+
+Changes from upstream (Phase 1 rebrand, December 2026): application name,
+application ID, icon, and branding metadata. See docs/REBRAND.md in the
+project documentation for the list of modified files, as required by
+Apache License 2.0 section 4(b).

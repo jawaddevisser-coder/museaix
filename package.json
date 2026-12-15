@@ -2,7 +2,7 @@
   "name": "multi-agent-account-manager",
   "private": true,
   "version": "0.8.0",
-  "homepage": "https://diehao.ldjx7.qzz.io",
+  "homepage": "https://github.com/ldjx7/multi-agent-account-manager",
   "type": "module",
   "scripts": {
     "dev": "vite",

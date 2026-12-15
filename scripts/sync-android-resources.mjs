@@ -5,7 +5,7 @@ const destination = new URL("../src-tauri/gen/android/app/src/main/res/", import
 const configPath = new URL("../src-tauri/tauri.conf.json", import.meta.url);
 const { productName } = JSON.parse(readFileSync(configPath, "utf8"));
 const zhAppLabel = (productName || "叠号").replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
-const enAppLabel = "Diehao";
+const enAppLabel = "MuseAIX";
 
 cpSync(source, destination, { recursive: true });
 

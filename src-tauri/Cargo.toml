@@ -3,7 +3,7 @@ name = "multi-agent-account-manager"
 version = "0.8.0"
 edition = "2021"
 rust-version = "1.85"
-homepage = "https://diehao.ldjx7.qzz.io"
+homepage = "https://github.com/ldjx7/multi-agent-account-manager"
 
 [lib]
 name = "multi_agent_account_manager_lib"
