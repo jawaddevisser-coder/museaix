@@ -857,6 +857,24 @@ impl SessionManager {
     }
     cfg.command = cfg.command.trim().to_string();
     cfg.url = cfg.url.trim().to_string();
+    // S2: mask sentinel / masked URL means the stored value is unchanged.
+    {
+      let locked = self.inner.lock().await;
+      if let Some(existing) = locked
+        .store
+        .settings
+        .mcp_servers
+        .iter()
+        .find(|server| server.id == cfg.id)
+      {
+        cfg.bearer_token = crate::secure_storage::resolve_secret_input(
+          cfg.bearer_token.trim(),
+          &existing.bearer_token,
+        );
+        cfg.url =
+          crate::secure_storage::resolve_url_input(&cfg.url, &existing.url);
+      }
+    }
     cfg.bearer_token = cfg.bearer_token.trim().to_string();
     cfg.args = cfg
       .args
@@ -1013,6 +1031,17 @@ impl SessionManager {
       .and_then(normalize_uuid)
       .and_then(|norm_id| locked.store.external_agents.iter().position(|e| e.id == norm_id));
     let created_at = existing_pos.map(|pos| locked.store.external_agents[pos].created_at_ms);
+    // S2: mask sentinel / masked base URL means the stored value is unchanged.
+    let (api_key, base_url) = match existing_pos {
+      Some(pos) => {
+        let existing = &locked.store.external_agents[pos];
+        (
+          crate::secure_storage::resolve_secret_input(&api_key, &existing.api_key),
+          crate::secure_storage::resolve_url_input(&base_url, &existing.base_url),
+        )
+      }
+      None => (api_key, base_url),
+    };
 
     let mut record = group_transport::normalize_external_agent_input(
       id.as_deref(),

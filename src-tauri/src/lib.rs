@@ -17,6 +17,7 @@ mod protocol_hark;
 mod protocol_muse;
 mod protocol_xiaodou;
 mod providers;
+mod secure_storage;
 mod proxy_bridge;
 mod self_hosted_sync;
 mod session_manager;
@@ -1954,6 +1955,18 @@ async fn import_cloud_sync_config_uri(
 }
 
 #[tauri::command]
+async fn preview_cloud_sync_config_uri(
+  mgr: State<'_, Arc<SessionManager>>,
+  webview: tauri::Webview,
+  config_uri: String,
+) -> Result<sync_bundle::CloudSyncSharePayload, String> {
+  if webview.label() != "manager" {
+    return Err("仅账号管理页可以导入云同步配置码".to_string());
+  }
+  mgr.preview_cloud_sync_config_uri(&config_uri)
+}
+
+#[tauri::command]
 #[allow(clippy::too_many_arguments)]
 async fn update_webdav_auto_sync(
   app: AppHandle,
@@ -2920,6 +2933,20 @@ pub fn run() {
   builder
     .setup(|app| {
       let app_data_dir = app.path().app_data_dir()?;
+      // S1: on Android the secret-storage DEK is wrapped by the Android
+      // Keystore; resolve it before loading the store. Desktop uses the
+      // 0600 key-file fallback inside SessionManager::new.
+      #[cfg(target_os = "android")]
+      let session_mgr = {
+        let (secret_key, secret_notice) =
+          secure_storage::resolve_android_secret_key(app.handle(), &app_data_dir);
+        Arc::new(SessionManager::new_with_secret_key(
+          app_data_dir,
+          secret_key,
+          secret_notice,
+        ))
+      };
+      #[cfg(not(target_os = "android"))]
       let session_mgr = Arc::new(SessionManager::new(app_data_dir));
       app.manage(Arc::clone(&session_mgr));
 
@@ -3199,6 +3226,7 @@ pub fn run() {
       update_cloud_sync_config,
       export_cloud_sync_config_qr,
       import_cloud_sync_config_uri,
+      preview_cloud_sync_config_uri,
       select_group_chat,
       create_group_chat,
       update_group_chat,

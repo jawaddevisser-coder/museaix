@@ -33,12 +33,14 @@ struct Index {
 struct Database {
   connection: Connection,
   index: Index,
+  secret_key: crate::secure_storage::SecretKey,
 }
 
 pub struct AccountStorage {
   database: Option<Mutex<Database>>,
   legacy: Option<PathBuf>,
   error: Option<String>,
+  secret_key: crate::secure_storage::SecretKey,
 }
 
 fn account_id(provider: &ProviderId, uuid: &str) -> String {
@@ -443,7 +445,10 @@ impl Database {
     Ok(())
   }
 
-  fn open(directory: &Path) -> DbResult<(Self, AccountsStoreFile)> {
+  fn open(
+    directory: &Path,
+    secret_key: crate::secure_storage::SecretKey,
+  ) -> DbResult<(Self, AccountsStoreFile, Option<String>)> {
     fs::create_dir_all(directory)?;
     let path = directory.join("accounts.db");
     let legacy = directory.join("accounts.json");
@@ -454,6 +459,7 @@ impl Database {
     let transaction = connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
     let version: i64 = transaction.query_row("PRAGMA user_version", [], |row| row.get(0))?;
     let mut migrated = false;
+    let mut decrypt_report = crate::secure_storage::DecryptReport::default();
     let (mut store, index) = match version {
       0 => {
         let nonempty: bool = transaction.query_row(
@@ -464,11 +470,17 @@ impl Database {
         }
         migrated = legacy.try_exists()?;
         let mut source = if migrated { read_legacy(&legacy)? } else { AccountsStoreFile::default() };
+        decrypt_report = crate::secure_storage::decrypt_store_secrets(&mut source, &secret_key);
         prepare_topics(&mut source);
         create_schema(&transaction)?;
+        // Secrets are written to SQLite only as ciphertext.
+        let mut at_rest = source.clone();
+        crate::secure_storage::encrypt_store_secrets(&mut at_rest, &secret_key)
+          .map_err(|error| -> Box<dyn std::error::Error + Send + Sync> { error.into() })?;
         let writer = Writer { connection: &transaction, old: &Index::default(), next: Index::default(), messages: MessageWrites::All };
-        writer.write(&source)?;
-        let (copy, index) = Reader::load(&transaction, true)?;
+        writer.write(&at_rest)?;
+        let (mut copy, index) = Reader::load(&transaction, true)?;
+        crate::secure_storage::decrypt_store_secrets(&mut copy, &secret_key);
         if copy != source {
           return Err("账号数据导入校验失败".into());
         }
@@ -478,22 +490,52 @@ impl Database {
         }
         (copy, index)
       }
-      SCHEMA => Reader::load(&transaction, false)?,
+      SCHEMA => {
+        let (mut loaded, index) = Reader::load(&transaction, false)?;
+        decrypt_report =
+          crate::secure_storage::decrypt_store_secrets(&mut loaded, &secret_key);
+        (loaded, index)
+      }
       _ => return Err("数据库版本不兼容，请使用更新版本的叠号".into()),
     };
     transaction.commit()?;
     connection.execute_batch("PRAGMA journal_mode=WAL;")?;
     if migrated {
-      if let Err(error) = fs::rename(&legacy, &backup) {
-        eprintln!("旧数据保留在原路径，备份重命名失败：{error}");
-      }
       trim_cache(&mut store);
     }
-    let mut database = Self { connection, index };
-    if recover_interrupted(&mut store) {
-      database.save(&mut store, MessageWrites::All)?;
+    let mut database = Self { connection, index, secret_key };
+    let mut notice = None;
+    if decrypt_report.failed_fields > 0 {
+      notice = Some(
+        "部分本地保存的密码/令牌无法解密，已清空，需要重新填写；账号与登录状态不受影响"
+          .to_string(),
+      );
     }
-    Ok((database, store))
+    // One-time migration: legacy plaintext secrets (or a legacy accounts.json
+    // / accounts.json.bak) are re-persisted as ciphertext, old plaintext
+    // pages are purged with VACUUM, and the plaintext backup is deleted.
+    let needs_secret_migration =
+      migrated || decrypt_report.plaintext_fields > 0 || backup.try_exists().unwrap_or(false);
+    let recovered = recover_interrupted(&mut store);
+    if needs_secret_migration || recovered {
+      database.save(&mut store, MessageWrites::All)?;
+      if needs_secret_migration {
+        if let Err(error) = database
+          .connection
+          .execute_batch("PRAGMA wal_checkpoint(TRUNCATE); VACUUM;")
+        {
+          eprintln!("密钥迁移后清理旧数据页失败：{error}");
+        }
+        for stale in [&legacy, &backup] {
+          if stale.try_exists().unwrap_or(false) {
+            if let Err(error) = fs::remove_file(stale) {
+              eprintln!("删除旧明文数据文件失败 {}：{error}", stale.display());
+            }
+          }
+        }
+      }
+    }
+    Ok((database, store, notice))
   }
 
   fn save(&mut self, store: &mut AccountsStoreFile, messages: MessageWrites<'_>) -> DbResult<()> {
@@ -501,11 +543,22 @@ impl Database {
     if matches!(messages, MessageWrites::All) {
       self.filter_history(store)?;
     }
-    let transaction = self.connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    let writer = Writer { connection: &transaction, old: &self.index, next: Index::default(), messages };
-    let next = writer.write(store)?;
-    transaction.commit()?;
-    self.index = next;
+    // Encrypt secret fields in place for the write, then restore plaintext
+    // in memory. If the process dies mid-write the database still only
+    // holds ciphertext.
+    crate::secure_storage::encrypt_store_secrets(store, &self.secret_key)
+      .map_err(|error| -> Box<dyn std::error::Error + Send + Sync> { error.into() })?;
+    let write_result = (|| -> DbResult<Index> {
+      let transaction =
+        self.connection.transaction_with_behavior(TransactionBehavior::Immediate)?;
+      let writer =
+        Writer { connection: &transaction, old: &self.index, next: Index::default(), messages };
+      let next = writer.write(store)?;
+      transaction.commit()?;
+      Ok(next)
+    })();
+    crate::secure_storage::decrypt_store_secrets(store, &self.secret_key);
+    self.index = write_result?;
     trim_cache(store);
     Ok(())
   }
@@ -514,9 +567,36 @@ impl Database {
 impl AccountStorage {
   pub(super) fn open(legacy: &Path) -> (Self, AccountsStoreFile, Option<String>) {
     let directory = legacy.parent().unwrap_or_else(|| Path::new("."));
-    match Database::open(directory) {
-      Ok((database, store)) => (
-        Self { database: Some(Mutex::new(database)), legacy: None, error: None }, store, None
+    match crate::secure_storage::resolve_file_secret_key(directory) {
+      Ok(key) => Self::open_with_key(legacy, key),
+      Err(error) => (
+        Self {
+          database: None,
+          legacy: None,
+          error: Some(error.clone()),
+          secret_key: crate::secure_storage::SecretKey::generate(),
+        },
+        AccountsStoreFile::default(),
+        Some(error),
+      ),
+    }
+  }
+
+  pub(super) fn open_with_key(
+    legacy: &Path,
+    secret_key: crate::secure_storage::SecretKey,
+  ) -> (Self, AccountsStoreFile, Option<String>) {
+    let directory = legacy.parent().unwrap_or_else(|| Path::new("."));
+    match Database::open(directory, secret_key.clone()) {
+      Ok((database, store, notice)) => (
+        Self {
+          database: Some(Mutex::new(database)),
+          legacy: None,
+          error: None,
+          secret_key,
+        },
+        store,
+        notice,
       ),
       Err(error) => {
         let database = directory.join("accounts.db");
@@ -531,17 +611,35 @@ impl AccountStorage {
         };
         if uninitialized && matches!(directory.join("accounts.json.bak").try_exists(), Ok(false)) {
           if let Ok(mut store) = read_legacy(legacy) {
+            let report =
+              crate::secure_storage::decrypt_store_secrets(&mut store, &secret_key);
             recover_interrupted(&mut store);
+            if report.plaintext_fields > 0 {
+              // Re-write the legacy file with secrets encrypted at rest.
+              let _ = save_store_atomic(legacy, &store, &secret_key);
+            }
             return (
-              Self { database: None, legacy: Some(legacy.to_path_buf()), error: None }, store,
+              Self {
+                database: None,
+                legacy: Some(legacy.to_path_buf()),
+                error: None,
+                secret_key,
+              },
+              store,
               Some(format!("数据迁移未完成，暂用原存储，下次启动自动重试：{error}")),
             );
           }
         }
         let notice = format!("无法加载本地账号数据，已停止写入并保留原文件：{error}");
         (
-          Self { database: None, legacy: None, error: Some(notice.clone()) },
-          AccountsStoreFile::default(), Some(notice),
+          Self {
+            database: None,
+            legacy: None,
+            error: Some(notice.clone()),
+            secret_key,
+          },
+          AccountsStoreFile::default(),
+          Some(notice),
         )
       }
     }
@@ -654,7 +752,7 @@ impl AccountStorage {
         .save(store, messages).map_err(|error| format!("保存本地数据失败：{error}"));
     }
     if let Some(legacy) = &self.legacy {
-      return save_store_atomic(legacy, store);
+      return save_store_atomic(legacy, store, &self.secret_key);
     }
     Err(self.error.clone().unwrap_or_else(|| "本地存储不可用".to_string()))
   }
@@ -722,7 +820,7 @@ mod tests {
   }
 
   #[test]
-  fn legacy_json_migrates_to_sqlite_and_creates_backup() {
+  fn legacy_json_migrates_to_sqlite_and_deletes_plaintext_backup() {
     let dir = TempDir::new("migrate");
     let legacy = dir.0.join("accounts.json");
     let mut initial = AccountsStoreFile::default();
@@ -733,13 +831,14 @@ mod tests {
         make_msg("m2", "assistant", "world", GroupReplyStatus::Done),
       ],
     ));
-    save_store_atomic(&legacy, &initial).unwrap();
+    let key = crate::secure_storage::resolve_file_secret_key(&dir.0).unwrap();
+    save_store_atomic(&legacy, &initial, &key).unwrap();
 
     let (storage, store, notice) = AccountStorage::open(&legacy);
     assert!(notice.is_none());
     assert!(storage.error().is_none());
     assert!(dir.0.join("accounts.db").exists());
-    assert!(dir.0.join("accounts.json.bak").exists());
+    assert!(!dir.0.join("accounts.json.bak").exists());
     assert!(!legacy.exists());
     assert_eq!(store.group_chats.len(), 1);
     assert_eq!(store.group_chats[0].messages.len(), 2);

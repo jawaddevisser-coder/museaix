@@ -427,7 +427,17 @@ impl SessionManager {
     {
       return Err("账号别名不能为空".to_string());
     }
-    let proxy_update = raw_proxy_url.map(platform::parse_account_proxy).transpose()?;
+    let resolved_proxy_url = match raw_proxy_url {
+      Some(raw) if raw.contains(crate::secure_storage::MASKED_SECRET) => {
+        let entries = self.resolve_masked_proxy_entries(&[raw.to_string()]).await;
+        Some(entries.into_iter().next().unwrap_or_else(|| raw.to_string()))
+      }
+      other => other.map(ToString::to_string),
+    };
+    let proxy_update = resolved_proxy_url
+      .as_deref()
+      .map(platform::parse_account_proxy)
+      .transpose()?;
     let timezone_update = raw_timezone.map(platform::parse_account_timezone).transpose()?;
 
     let mut locked = self.inner.lock().await;
@@ -566,6 +576,32 @@ impl SessionManager {
     &self,
     source: &str,
   ) -> Result<Vec<SubscriptionNode>, String> {
+    // The snapshot masks subscription URLs; an unchanged masked value
+    // resolves to the stored URL of the (single) pool that has one.
+    let resolved_source;
+    let source = if crate::secure_storage::is_masked_secret(source.trim()) {
+      let locked = self.inner.lock().await;
+      let candidates: Vec<String> = locked
+        .store
+        .proxy_pools
+        .iter()
+        .filter_map(|pool| pool.subscription_url.clone())
+        .filter(|url| !url.trim().is_empty())
+        .collect();
+      match candidates.len() {
+        1 => {
+          resolved_source = candidates.into_iter().next().unwrap();
+          resolved_source.as_str()
+        }
+        _ => {
+          return Err(
+            "订阅链接已隐藏保存，请重新粘贴订阅链接后再拉取".to_string(),
+          )
+        }
+      }
+    } else {
+      source
+    };
     crate::singbox_sidecar::fetch_subscription_nodes(source).await
   }
 
@@ -589,10 +625,30 @@ impl SessionManager {
     if name.is_empty() {
       return Err("代理池名称不能为空".to_string());
     }
+    let resolved_proxies = self.resolve_masked_proxy_entries(raw_proxies).await;
+    let raw_proxies: &[String] = &resolved_proxies;
     let has_nonempty_manual = raw_proxies
       .iter()
       .any(|l| !l.trim().is_empty() && !l.trim().starts_with('#'));
-    let sub_nodes = subscription_nodes.unwrap_or_default();
+    let mut sub_nodes = subscription_nodes.unwrap_or_default();
+    // Restore masked outbound credentials from the stored pool (S2).
+    if let Some(existing_id) = pool_id.map(str::trim).filter(|id| !id.is_empty()) {
+      let locked = self.inner.lock().await;
+      if let Some(existing) =
+        locked.store.proxy_pools.iter().find(|pool| pool.id == existing_id)
+      {
+        for node in &mut sub_nodes {
+          if let Some(stored_node) =
+            existing.subscription_nodes.iter().find(|n| n.id == node.id)
+          {
+            crate::secure_storage::restore_masked_json_secrets(
+              &mut node.outbound,
+              &stored_node.outbound,
+            );
+          }
+        }
+      }
+    }
     let has_active_sub = sub_nodes.iter().any(|n| n.enabled);
     if !has_nonempty_manual && !has_active_sub {
       return Err("请至少输入一条有效代理地址，或拉取并勾选至少 1 个订阅节点".to_string());
@@ -642,7 +698,17 @@ impl SessionManager {
       let clean_sub_url = subscription_url
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .map(ToString::to_string);
+        .map(|raw| {
+          if crate::secure_storage::is_masked_secret(raw) {
+            prev_pool
+              .as_ref()
+              .and_then(|pool| pool.subscription_url.clone())
+              .unwrap_or_default()
+          } else {
+            raw.to_string()
+          }
+        })
+        .filter(|s| !s.is_empty());
       let clean_filter = node_filter
         .map(str::trim)
         .filter(|s| !s.is_empty())
@@ -982,7 +1048,16 @@ impl SessionManager {
     } else {
       None
     };
-    let clean_manual_url = if let Some(raw) = manual_url.map(str::trim).filter(|s| !s.is_empty()) {
+    let resolved_manual_url = match manual_url {
+      Some(raw) if raw.contains(crate::secure_storage::MASKED_SECRET) => {
+        let entries = self.resolve_masked_proxy_entries(&[raw.to_string()]).await;
+        Some(entries.into_iter().next().unwrap_or_else(|| raw.to_string()))
+      }
+      other => other.map(ToString::to_string),
+    };
+    let clean_manual_url = if let Some(raw) =
+      resolved_manual_url.as_deref().map(str::trim).filter(|s| !s.is_empty())
+    {
       let parsed = platform::parse_account_proxy(raw)?
         .ok_or_else(|| "前置线路代理地址无效".to_string())?;
       Some(platform::format_account_proxy(&parsed))
@@ -1068,7 +1143,22 @@ impl SessionManager {
     let has_nonempty_manual = raw_proxies
       .iter()
       .any(|l| !l.trim().is_empty() && !l.trim().starts_with('#'));
-    let sub_nodes = subscription_nodes.unwrap_or_default();
+    let mut sub_nodes = subscription_nodes.unwrap_or_default();
+    {
+      let locked = self.inner.lock().await;
+      for node in &mut sub_nodes {
+        for pool in &locked.store.proxy_pools {
+          if let Some(stored_node) =
+            pool.subscription_nodes.iter().find(|n| n.id == node.id)
+          {
+            crate::secure_storage::restore_masked_json_secrets(
+              &mut node.outbound,
+              &stored_node.outbound,
+            );
+          }
+        }
+      }
+    }
     let has_active_sub = sub_nodes.iter().any(|n| n.enabled);
     if !has_nonempty_manual && !has_active_sub {
       return Err("请至少输入一条有效代理地址或勾选至少 1 个订阅节点".to_string());
@@ -1080,8 +1170,9 @@ impl SessionManager {
     };
     #[cfg(mobile)]
     crate::singbox_sidecar::validate_subscription_nodes(&sub_nodes, effective_ipv6).await?;
+    let resolved_proxies = self.resolve_masked_proxy_entries(raw_proxies).await;
     let proxies = if has_nonempty_manual {
-      Self::expand_proxy_pool_entries(raw_proxies)?
+      Self::expand_proxy_pool_entries(&resolved_proxies)?
     } else {
       Vec::new()
     };
@@ -1098,14 +1189,14 @@ impl SessionManager {
         match platform::test_proxy_node_latency(&resolved).await {
           Ok(res) => ProxyPoolNodeTestResult {
             node_id: None,
-            proxy,
+            proxy: crate::secure_storage::mask_url_credentials(&proxy),
             ok: res.ok,
             latency_ms: res.latency_ms,
             message: res.message,
           },
           Err(err) => ProxyPoolNodeTestResult {
             node_id: None,
-            proxy,
+            proxy: crate::secure_storage::mask_url_credentials(&proxy),
             ok: false,
             latency_ms: 0,
             message: err,

@@ -2886,11 +2886,19 @@ fn migrate_from_value(root: impl std::borrow::Borrow<Value>) -> Result<(Accounts
   ))
 }
 
-pub fn save_store_atomic(path: &Path, store: &AccountsStoreFile) -> Result<(), String> {
+pub fn save_store_atomic(
+  path: &Path,
+  store: &AccountsStoreFile,
+  secret_key: &crate::secure_storage::SecretKey,
+) -> Result<(), String> {
   if let Some(parent) = path.parent() {
     fs::create_dir_all(parent).map_err(|e| format!("创建配置目录失败: {e}"))?;
   }
-  let bytes = serde_json::to_vec_pretty(store).map_err(|e| format!("序列化配置失败: {e}"))?;
+  // Secrets are encrypted at rest even in the legacy JSON fallback file.
+  let mut at_rest = store.clone();
+  crate::secure_storage::encrypt_store_secrets(&mut at_rest, secret_key)?;
+  let bytes =
+    serde_json::to_vec_pretty(&at_rest).map_err(|e| format!("序列化配置失败: {e}"))?;
   let tmp_name = format!(
     ".accounts.json.tmp.{}",
     Uuid::new_v4().simple()
@@ -2989,12 +2997,34 @@ fn validate_legacy_counts(raw: &Value, store: &AccountsStoreFile) -> Result<(), 
 
 pub fn load_or_migrate_store(path: &Path) -> LoadedAccountsStore {
   let (storage, mut store, mut startup_notice) = AccountStorage::open(path);
+  finish_load(storage, &mut store, &mut startup_notice)
+}
+
+pub fn load_or_migrate_store_with_key(
+  path: &Path,
+  secret_key: crate::secure_storage::SecretKey,
+) -> LoadedAccountsStore {
+  let (storage, mut store, mut startup_notice) =
+    AccountStorage::open_with_key(path, secret_key);
+  finish_load(storage, &mut store, &mut startup_notice)
+}
+
+fn finish_load(
+  storage: AccountStorage,
+  store: &mut AccountsStoreFile,
+  startup_notice: &mut Option<String>,
+) -> LoadedAccountsStore {
   let conflicts = detect_conflicts(&store.accounts);
   if !conflicts.is_empty() {
     store.last_committed = None;
-    startup_notice = Some("检测到账号 UUID 归属冲突，已停留在管理页等待处理".to_string());
+    *startup_notice = Some("检测到账号 UUID 归属冲突，已停留在管理页等待处理".to_string());
   }
-  LoadedAccountsStore { storage, store, conflicts, startup_notice }
+  LoadedAccountsStore {
+    storage,
+    store: std::mem::take(store),
+    conflicts,
+    startup_notice: startup_notice.take(),
+  }
 }
 
 #[cfg(test)]
@@ -3682,7 +3712,9 @@ mod tests {
     assert_eq!(mig_msg.media, expected_media);
     assert_eq!(mig_msg.remote_id.as_deref(), Some("LIXVTg5yhUo24pyKHNNdei"));
 
-    save_store_atomic(&store_path, &migrated).expect("save store");
+    let key = crate::secure_storage::resolve_file_secret_key(store_path.parent().unwrap())
+      .expect("secret key");
+    save_store_atomic(&store_path, &migrated, &key).expect("save store");
     let reloaded = load_or_migrate_store(&store_path).store;
     let msg = &reloaded.group_chats[0].messages[0];
     assert_eq!(msg.media, expected_media);

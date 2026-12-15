@@ -541,3 +541,39 @@ pub async fn download_and_install_apk(
     .await
     .map_err(|e| e.to_string())
 }
+
+#[cfg(target_os = "android")]
+#[derive(Debug, Deserialize)]
+struct SecretKeyWrapResponse {
+  result: String,
+}
+
+/// Wrap the local secret-storage DEK with the Android Keystore key.
+/// Synchronous: called during app setup before the session manager loads
+/// the store. Tauri dispatches the command on the Android main looper while
+/// the Rust app thread blocks, the same pattern plugin registration uses.
+#[cfg(target_os = "android")]
+pub fn wrap_secret_key(app: &AppHandle, key_base64: &str) -> Result<String, String> {
+  let bridge = app.state::<MobileSessionBridge<tauri::Wry>>();
+  let resp: SecretKeyWrapResponse = bridge
+    .0
+    .run_mobile_plugin(
+      "wrapSecretKey",
+      serde_json::json!({ "keyBase64": key_base64 }),
+    )
+    .map_err(|e| e.to_string())?;
+  Ok(resp.result)
+}
+
+#[cfg(target_os = "android")]
+pub fn unwrap_secret_key(app: &AppHandle, wrapped_base64: &str) -> Result<String, String> {
+  let bridge = app.state::<MobileSessionBridge<tauri::Wry>>();
+  let resp: SecretKeyWrapResponse = bridge
+    .0
+    .run_mobile_plugin(
+      "unwrapSecretKey",
+      serde_json::json!({ "wrappedBase64": wrapped_base64 }),
+    )
+    .map_err(|e| e.to_string())?;
+  Ok(resp.result)
+}

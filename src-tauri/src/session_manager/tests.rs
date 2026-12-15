@@ -1,6 +1,12 @@
   use super::*;
   use crate::storage::save_store_atomic;
 
+  fn save_seed_store(path: &std::path::Path, store: &AccountsStoreFile) {
+    let key =
+      crate::secure_storage::resolve_file_secret_key(path.parent().unwrap()).unwrap();
+    save_store_atomic(path, store, &key).unwrap();
+  }
+
   fn make_test_account(provider_id: ProviderId, uuid: &str, alias: &str) -> AccountRecord {
     AccountRecord {
       provider_id,
@@ -60,7 +66,7 @@
       notes: Vec::new(),
       settings: AppSettings::default(),
     };
-    save_store_atomic(&store_path, &initial).unwrap();
+    save_seed_store(&store_path, &initial);
 
     let mgr = SessionManager::new(temp_dir.clone());
     let snap = mgr
@@ -155,7 +161,7 @@
       notes: Vec::new(),
       settings: AppSettings::default(),
     };
-    save_store_atomic(&store_path, &initial).unwrap();
+    save_seed_store(&store_path, &initial);
 
     let mgr = SessionManager::new(temp_dir.clone());
     let locked = mgr.inner.lock().await;
@@ -439,7 +445,7 @@
       notes: Vec::new(),
       settings: AppSettings::default(),
     };
-    save_store_atomic(&store_path, &initial).unwrap();
+    save_seed_store(&store_path, &initial);
 
     let mgr = SessionManager::new(temp_dir.clone());
 
@@ -1091,7 +1097,7 @@
       notes: Vec::new(),
       settings: AppSettings::default(),
     };
-    save_store_atomic(&store_path, &initial).unwrap();
+    save_seed_store(&store_path, &initial);
 
     let mgr = SessionManager::new(temp_dir.clone());
     let vid = 42u64;
@@ -1232,7 +1238,7 @@
       notes: Vec::new(),
       settings: AppSettings::default(),
     };
-    save_store_atomic(&store_path, &initial).unwrap();
+    save_seed_store(&store_path, &initial);
 
     let mgr = SessionManager::new(temp_dir.clone());
     let vid = 77u64;
@@ -1442,7 +1448,7 @@
       notes: Vec::new(),
       settings: AppSettings::default(),
     };
-    save_store_atomic(&store_path, &initial).unwrap();
+    save_seed_store(&store_path, &initial);
 
     let mgr = SessionManager::new(temp_dir.clone());
     let vid = 88u64;
@@ -2080,7 +2086,7 @@
       notes: Vec::new(),
       settings: AppSettings::default(),
     };
-    save_store_atomic(&store_path, &initial).unwrap();
+    save_seed_store(&store_path, &initial);
 
     let mgr = SessionManager::new(temp_dir.clone());
 

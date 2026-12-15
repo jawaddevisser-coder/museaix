@@ -194,6 +194,74 @@ class DownloadApkArgs {
     var userAgent: String = ""
 }
 
+@InvokeArg
+class WrapSecretKeyArgs {
+    var keyBase64: String = ""
+}
+
+@InvokeArg
+class UnwrapSecretKeyArgs {
+    var wrappedBase64: String = ""
+}
+
+/**
+ * Android Keystore-backed wrapping for the local secret-storage DEK
+ * (MuseAIX security stage 1a). The wrapping key is generated inside the
+ * Android Keystore and never leaves it; Rust only ever sees the wrapped
+ * blob (base64 of IV || AES-256-GCM ciphertext) which it stores on disk.
+ */
+internal object SecretKeyWrap {
+    private const val KEY_ALIAS = "museaix_secret_wrap_key_v1"
+    private const val TRANSFORMATION = "AES/GCM/NoPadding"
+
+    private fun getOrCreateKey(): javax.crypto.SecretKey {
+        val keyStore = java.security.KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (keyStore.getEntry(KEY_ALIAS, null) as? java.security.KeyStore.SecretKeyEntry)?.let {
+            return it.secretKey
+        }
+        val generator = javax.crypto.KeyGenerator.getInstance(
+            android.security.keystore.KeyProperties.KEY_ALGORITHM_AES,
+            "AndroidKeyStore"
+        )
+        val spec = android.security.keystore.KeyGenParameterSpec.Builder(
+            KEY_ALIAS,
+            android.security.keystore.KeyProperties.PURPOSE_ENCRYPT or
+                android.security.keystore.KeyProperties.PURPOSE_DECRYPT
+        )
+            .setBlockModes(android.security.keystore.KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(android.security.keystore.KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setKeySize(256)
+            .setRandomizedEncryptionRequired(true)
+            .build()
+        generator.init(spec)
+        return generator.generateKey()
+    }
+
+    fun wrap(keyBase64: String): String {
+        val keyBytes = android.util.Base64.decode(keyBase64, android.util.Base64.NO_WRAP)
+        val cipher = javax.crypto.Cipher.getInstance(TRANSFORMATION)
+        cipher.init(javax.crypto.Cipher.ENCRYPT_MODE, getOrCreateKey())
+        val ciphertext = cipher.doFinal(keyBytes)
+        val blob = cipher.iv + ciphertext
+        return android.util.Base64.encodeToString(blob, android.util.Base64.NO_WRAP)
+    }
+
+    fun unwrap(wrappedBase64: String): String {
+        val blob = android.util.Base64.decode(wrappedBase64, android.util.Base64.NO_WRAP)
+        require(blob.size > 12) { "wrapped key blob too short" }
+        val iv = blob.copyOfRange(0, 12)
+        val ciphertext = blob.copyOfRange(12, blob.size)
+        val cipher = javax.crypto.Cipher.getInstance(TRANSFORMATION)
+        cipher.init(
+            javax.crypto.Cipher.DECRYPT_MODE,
+            getOrCreateKey(),
+            javax.crypto.spec.GCMParameterSpec(128, iv)
+        )
+        val keyBytes = cipher.doFinal(ciphertext)
+        return android.util.Base64.encodeToString(keyBytes, android.util.Base64.NO_WRAP)
+    }
+}
+
 @TauriPlugin
 class AccountSessionPlugin(private val activity: Activity) : Plugin(activity) {
     init {
@@ -249,6 +317,28 @@ class AccountSessionPlugin(private val activity: Activity) : Plugin(activity) {
     fun setUiLanguage(invoke: Invoke) {
         AccountSessionLanguage.setEnglish(activity, invoke.parseArgs(UiLanguageArgs::class.java).english)
         invoke.resolve(JSObject())
+    }
+
+    @Command
+    fun wrapSecretKey(invoke: Invoke) {
+        try {
+            val args = invoke.parseArgs(WrapSecretKeyArgs::class.java)
+            val ret = JSObject().apply { put("result", SecretKeyWrap.wrap(args.keyBase64)) }
+            invoke.resolve(ret)
+        } catch (t: Throwable) {
+            invoke.reject(t.message ?: "Android Keystore wrap failed")
+        }
+    }
+
+    @Command
+    fun unwrapSecretKey(invoke: Invoke) {
+        try {
+            val args = invoke.parseArgs(UnwrapSecretKeyArgs::class.java)
+            val ret = JSObject().apply { put("result", SecretKeyWrap.unwrap(args.wrappedBase64)) }
+            invoke.resolve(ret)
+        } catch (t: Throwable) {
+            invoke.reject(t.message ?: "Android Keystore unwrap failed")
+        }
     }
 
     @Command

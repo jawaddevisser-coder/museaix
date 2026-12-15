@@ -827,6 +827,26 @@ impl SessionManager {
       channel.wechat_base_url =
         crate::im_channel::validate_wechat_base_url(&channel.wechat_base_url)?;
     }
+    // S2: mask sentinel means the stored token is unchanged.
+    {
+      let locked = self.inner.lock().await;
+      if let Some(existing) = locked
+        .store
+        .settings
+        .im_channels
+        .iter()
+        .find(|c| c.id == channel.id)
+      {
+        channel.wechat_bot_token = crate::secure_storage::resolve_secret_input(
+          channel.wechat_bot_token.trim(),
+          &existing.wechat_bot_token,
+        );
+        channel.qq_client_secret = crate::secure_storage::resolve_secret_input(
+          channel.qq_client_secret.trim(),
+          &existing.qq_client_secret,
+        );
+      }
+    }
     channel.wechat_bot_token = channel.wechat_bot_token.trim().to_string();
     channel.wechat_bot_id = channel.wechat_bot_id.trim().to_string();
     channel.wechat_user_id = channel.wechat_user_id.trim().to_string();

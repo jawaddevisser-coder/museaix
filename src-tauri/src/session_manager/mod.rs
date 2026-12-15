@@ -15,7 +15,8 @@ use crate::storage::GroupThreadBinding;
 use crate::storage::DirectApprovalOption;
 use crate::storage::{
   base_account_key, cue_role_uid_from_key, detect_conflicts, format_cue_role_uuid,
-  load_or_migrate_store, normalize_idle_reclaim_mins, normalize_max_warm_desktop_views,
+  load_or_migrate_store, load_or_migrate_store_with_key, normalize_idle_reclaim_mins,
+  normalize_max_warm_desktop_views,
   normalize_reply_sound_preset, normalize_ui_zoom_percent, normalize_uuid, now_ms,
   parse_cue_role_uuid, AccountKey, AccountRecord, AccountStorage, AccountsStoreFile,
   AiNoteActionKind, AiNoteActionRecord, AiNoteActionStatus, AppSettings, AuthState,
@@ -942,7 +943,33 @@ pub struct SessionManager {
 
 impl SessionManager {
   pub fn new(app_data_dir: PathBuf) -> Self {
-    let mut loaded = load_or_migrate_store(&app_data_dir.join("accounts.json"));
+    Self::new_inner(app_data_dir, None, None)
+  }
+
+  /// Android entry point: the secret-storage DEK was resolved through the
+  /// Android Keystore before the store is loaded.
+  pub fn new_with_secret_key(
+    app_data_dir: PathBuf,
+    secret_key: crate::secure_storage::SecretKey,
+    secret_notice: Option<String>,
+  ) -> Self {
+    Self::new_inner(app_data_dir, Some(secret_key), secret_notice)
+  }
+
+  fn new_inner(
+    app_data_dir: PathBuf,
+    secret_key: Option<crate::secure_storage::SecretKey>,
+    secret_notice: Option<String>,
+  ) -> Self {
+    let mut loaded = match secret_key {
+      Some(key) => {
+        load_or_migrate_store_with_key(&app_data_dir.join("accounts.json"), key)
+      }
+      None => load_or_migrate_store(&app_data_dir.join("accounts.json")),
+    };
+    if loaded.startup_notice.is_none() {
+      loaded.startup_notice = secret_notice;
+    }
     let mut startup_store_dirty = false;
     let prev_device_id = loaded.store.settings.webdav.sync_device_id.clone();
     let _local_device_id = loaded.store.settings.webdav.ensure_device_id();
@@ -1834,10 +1861,24 @@ impl SessionManager {
       })
       .collect::<Vec<_>>();
 
+    // S2: secrets never leave Rust in the snapshot; the frontend only
+    // receives the mask sentinel and sends it back unchanged when the
+    // user did not edit the field (resolved server-side on save).
+    let mut masked_settings = locked.store.settings.clone();
+    let mut masked_accounts = locked.store.accounts.clone();
+    let mut masked_external_agents = locked.store.external_agents.clone();
+    let mut masked_proxy_pools = locked.store.proxy_pools.clone();
+    crate::secure_storage::mask_snapshot_secrets(
+      &mut masked_settings,
+      &mut masked_accounts,
+      &mut masked_external_agents,
+      &mut masked_proxy_pools,
+    );
+
     ManagerSnapshot {
       platform: current_platform_name(),
       providers,
-      accounts: locked.store.accounts.clone(),
+      accounts: masked_accounts,
       selected_provider_id: locked.selected_provider_id.clone(),
       active_account,
       switching_account,
@@ -1847,15 +1888,15 @@ impl SessionManager {
       conflicts: locked.conflicts.clone(),
       notice: locked.notice.clone(),
       modal_active: locked.modal_active,
-      settings: locked.store.settings.clone(),
+      settings: masked_settings,
       global_shortcut_active: locked.global_shortcut_active,
       global_shortcut_error: locked.global_shortcut_error.clone(),
       group_chats: locked.store.group_chats.clone(),
       history_starts: locked.storage.history_starts(),
       active_group_id: locked.active_group_id.clone(),
-      external_agents: locked.store.external_agents.clone(),
+      external_agents: masked_external_agents,
       cue_direct_chats: locked.store.cue_direct_chats.clone(),
-      proxy_pools: locked.store.proxy_pools.clone(),
+      proxy_pools: masked_proxy_pools,
       account_errors,
       cue_browser_waiting_uuid: locked.cue_browser_waiting_uuid.clone(),
       hark_browser_waiting_uuid: locked.hark_browser_waiting_uuid.clone(),
@@ -2221,6 +2262,42 @@ impl SessionManager {
 
   fn emit_stream_text(app: &AppHandle, key: &str, id: &str, content: &str) -> bool {
     app.emit_to("manager", "manager-stream-text", (key, id, content)).is_ok()
+  }
+
+  /// S2: resolve masked proxy URLs coming back from the frontend to the
+  /// stored originals (matched by their masked form).
+  pub(super) async fn resolve_masked_proxy_entries(
+    &self,
+    entries: &[String],
+  ) -> Vec<String> {
+    if !entries.iter().any(|e| e.contains(crate::secure_storage::MASKED_SECRET)) {
+      return entries.to_vec();
+    }
+    let locked = self.inner.lock().await;
+    let mut stored: Vec<String> = Vec::new();
+    for pool in &locked.store.proxy_pools {
+      stored.extend(pool.proxies.iter().cloned());
+    }
+    for account in &locked.store.accounts {
+      if let Some(proxy_url) = &account.proxy_url {
+        stored.push(proxy_url.clone());
+      }
+    }
+    if let Some(manual_url) = &locked.store.settings.relay_proxy.manual_url {
+      stored.push(manual_url.clone());
+    }
+    entries
+      .iter()
+      .map(|entry| {
+        let trimmed = entry.trim();
+        for original in &stored {
+          if trimmed == crate::secure_storage::mask_url_credentials(original) {
+            return original.clone();
+          }
+        }
+        entry.clone()
+      })
+      .collect()
   }
 
   pub async fn get_snapshot(&self) -> ManagerSnapshot {
