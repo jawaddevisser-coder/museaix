@@ -13998,3 +13998,106 @@ body.wx-col-resizing * {
   -webkit-backdrop-filter: none !important;
   background: var(--glass-surface-strong);
 }
+
+/* MSG-02 Notification Center */
+.notif-bell-btn { position: relative; }
+.notif-center-badge { top: -4px; right: -4px; }
+.notif-center-panel {
+  position: absolute;
+  top: 52px;
+  right: 10px;
+  width: 340px;
+  max-width: calc(100% - 20px);
+  max-height: min(70vh, 560px);
+  background: var(--wx-card-bg);
+  border: 1px solid var(--wx-border);
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.18);
+  z-index: 21;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.notif-center-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--wx-border);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--wx-text);
+}
+.notif-center-actions { display: inline-flex; gap: 10px; }
+.notif-center-list { overflow-y: auto; }
+.notif-center-empty {
+  padding: 28px 12px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--wx-text-secondary, var(--wx-text));
+  opacity: 0.7;
+}
+.notif-center-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--wx-border);
+  cursor: pointer;
+}
+.notif-center-item:hover { background: var(--wx-list-hover); }
+.notif-center-item.is-unread { background: var(--wx-list-hover); }
+.notif-center-item.is-unread .notif-center-title { font-weight: 700; }
+.notif-center-item-main { flex: 1; min-width: 0; }
+.notif-center-item-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+  opacity: 0.7;
+  color: var(--wx-text);
+}
+.notif-center-title {
+  font-size: 12.5px;
+  color: var(--wx-text);
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+.notif-center-body {
+  font-size: 12px;
+  color: var(--wx-text);
+  opacity: 0.8;
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.notif-center-delete {
+  border: none;
+  background: transparent;
+  color: var(--wx-text);
+  opacity: 0.55;
+  font-size: 15px;
+  line-height: 1;
+  padding: 2px 4px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.notif-center-delete:hover { opacity: 1; }
+/* ACC-07 account groups */
+.account-group-subhead {
+  padding-left: 22px;
+}
+.account-group-subhead .wx-group-title,
+.account-group-subhead .qq-section-title {
+  font-weight: 600;
+}
+.account-group-member {
+  padding-left: 30px;
+}
+.account-group-empty {
+  margin-left: 22px;
+}

@@ -554,12 +554,12 @@ pub(super) const LOGIN_CAPTURE_INIT_JS: &str = r#"(() => {
       const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
       const targetStart = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
       const diffDays = Math.round((targetStart - todayStart) / 86400000);
-      if (diffDays === 0) return '今天 ' + hhmm + ' 重置';
-      if (diffDays === 1) return '明天 ' + hhmm + ' 重置';
+      if (diffDays === 0) return 'Reset hari ini ' + hhmm;
+      if (diffDays === 1) return 'Reset besok ' + hhmm;
       if (d.getFullYear() === now.getFullYear()) {
-        return (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + hhmm + ' 重置';
+        return 'Reset ' + (d.getMonth() + 1) + '/' + d.getDate() + ' ' + hhmm;
       }
-      return d.getFullYear() + '年' + (d.getMonth() + 1) + '月' + d.getDate() + '日 ' + hhmm + ' 重置';
+      return 'Reset ' + d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate() + ' ' + hhmm;
     };
     const mapHarkSub = (node) => {
       if (!(location.hostname || '').toLowerCase().endsWith('hark.com')) return null;
@@ -580,19 +580,19 @@ pub(super) const LOGIN_CAPTURE_INIT_JS: &str = r#"(() => {
           const monthlyPct = hasMonthly ? Math.max(0, Math.min(100, Math.round((meters.poolUsed / meters.poolLimit) * 100))) : null;
           if (hasDaily) {
             return {
-              planLabel: shortPlan ? (shortPlan + ' · 每日') : '每日上限',
-              planValue: '已使用 ' + dailyPct + '%',
+              planLabel: shortPlan ? (shortPlan + ' · Harian') : 'Batas harian',
+              planValue: 'Terpakai ' + dailyPct + '%',
               planSubtext: formatHarkReset(meters.dailyResetsAt),
               planUsedPercent: dailyPct,
-              extraLabel: hasMonthly ? '每月上限' : null,
-              extraValue: hasMonthly ? ('已使用 ' + monthlyPct + '%') : null,
+              extraLabel: hasMonthly ? 'Batas bulanan' : null,
+              extraValue: hasMonthly ? ('Terpakai ' + monthlyPct + '%') : null,
               extraSubtext: hasMonthly ? formatHarkReset(meters.poolResetsAt) : null,
               extraUsedPercent: monthlyPct
             };
           }
           return {
-            planLabel: shortPlan ? (shortPlan + ' · 每月') : '每月上限',
-            planValue: '已使用 ' + monthlyPct + '%',
+            planLabel: shortPlan ? (shortPlan + ' · Bulanan') : 'Batas bulanan',
+            planValue: 'Terpakai ' + monthlyPct + '%',
             planSubtext: formatHarkReset(meters.poolResetsAt),
             planUsedPercent: monthlyPct,
             extraLabel: null,
@@ -607,22 +607,22 @@ pub(super) const LOGIN_CAPTURE_INIT_JS: &str = r#"(() => {
       const rem = u.remaining ?? u.remaining_credits ?? u.remainingCredits ?? u.credits_remaining ?? u.creditsRemaining ?? u.balance ?? u.creditBalance ?? u.left;
       const tot = u.total ?? u.limit ?? u.total_credits ?? u.totalCredits ?? u.max ?? u.allowance;
       const used = u.used ?? u.used_credits ?? u.usedCredits ?? u.consumed;
-      const planName = u.plan_name || u.planName || u.plan || node.plan_name || node.planName || node.plan || (typeof node.tier === 'string' ? node.tier : null) || (typeof u.name === 'string' ? u.name : null) || 'Hark 额度';
+      const planName = u.plan_name || u.planName || u.plan || node.plan_name || node.planName || node.plan || (typeof node.tier === 'string' ? node.tier : null) || (typeof u.name === 'string' ? u.name : null) || 'Kuota Hark';
       if (typeof rem === 'number' || typeof used === 'number') {
         let usedPct = null;
         let planVal = '';
         if (typeof tot === 'number' && tot > 0) {
           const actualUsed = typeof used === 'number' ? used : (tot - (typeof rem === 'number' ? rem : 0));
           usedPct = Math.max(0, Math.min(100, Math.round((actualUsed / tot) * 100)));
-          planVal = '已使用 ' + usedPct + '%';
+          planVal = 'Terpakai ' + usedPct + '%';
         } else if (typeof rem === 'number') {
-          planVal = '剩余 ' + rem;
+          planVal = 'Sisa ' + rem;
         }
         const resetsAt = u.resets_at ?? u.resetsAt;
         return {
           planLabel: String(planName),
           planValue: planVal,
-          planSubtext: resetsAt ? ('将在 ' + new Date(resetsAt).toLocaleDateString() + ' 重置') : (u.period ? ('周期: ' + u.period) : null),
+          planSubtext: resetsAt ? ('Reset ' + new Date(resetsAt).toLocaleDateString()) : (u.period ? ('Periode: ' + u.period) : null),
           planUsedPercent: usedPct,
           extraLabel: null,
           extraValue: null,
@@ -649,7 +649,7 @@ pub(super) const LOGIN_CAPTURE_INIT_JS: &str = r#"(() => {
       const planLabel = (typeof s.usageRowLabel === 'string' && s.usageRowLabel.trim())
         || (typeof s.usage_row_label === 'string' && s.usage_row_label.trim())
         || tierName
-        || (subType === 'PAID' ? '订阅版' : subType === 'COMPLIMENTARY' ? '赠送版' : subType === 'FREE' ? '免费版' : '基础额度');
+        || (subType === 'PAID' ? 'Berlangganan' : subType === 'COMPLIMENTARY' ? 'Gratis pelengkap' : subType === 'FREE' ? 'Gratis' : 'Kuota dasar');
       const rawPct = typeof u.percentUsed === 'number' ? u.percentUsed : u.percent_used;
       const qStatus = u.quotaStatus || u.quota_status || '';
       let planUsedPercent = null;
@@ -662,10 +662,10 @@ pub(super) const LOGIN_CAPTURE_INIT_JS: &str = r#"(() => {
         || (typeof s.usage_row_value_label === 'string' && s.usage_row_value_label.trim())
         || '';
       const planValue = rawVal
-        || (u.state === 'UNLIMITED' ? '无限额度'
-          : planUsedPercent !== null ? ('已使用 ' + planUsedPercent + '%')
-          : qStatus === 'DEPLETED' ? '已用尽'
-          : qStatus === 'LOW' ? '额度偏低'
+        || (u.state === 'UNLIMITED' ? 'Tanpa batas'
+          : planUsedPercent !== null ? ('Terpakai ' + planUsedPercent + '%')
+          : qStatus === 'DEPLETED' ? 'Habis'
+          : qStatus === 'LOW' ? 'Kuota rendah'
           : '额度充足');
       let planSubtext = (typeof s.statusSubtitle === 'string' && s.statusSubtitle.trim())
         || (typeof s.status_subtitle === 'string' && s.status_subtitle.trim())
@@ -678,7 +678,7 @@ pub(super) const LOGIN_CAPTURE_INIT_JS: &str = r#"(() => {
           const ms = rawReset > 100000000000 ? rawReset : rawReset * 1000;
           const d = new Date(ms);
           if (!Number.isNaN(d.getTime())) {
-            planSubtext = '将在 ' + (d.getMonth() + 1) + '月' + d.getDate() + '日重置';
+            planSubtext = 'Reset ' + (d.getMonth() + 1) + '/' + d.getDate();
           }
         }
       }
@@ -694,12 +694,12 @@ pub(super) const LOGIN_CAPTURE_INIT_JS: &str = r#"(() => {
       if (topupVal || (typeof topupTot === 'number' && topupTot > 0)) {
         extraLabel = (typeof s.topupRowLabel === 'string' && s.topupRowLabel.trim())
           || (typeof s.topup_row_label === 'string' && s.topup_row_label.trim())
-          || '额外的使用额度';
+          || 'Kuota pemakaian ekstra';
         if (typeof topupTot === 'number' && topupTot > 0 && typeof topupBal === 'number') {
           extraUsedPercent = Math.max(0, Math.min(100, Math.round(((topupTot - topupBal) / topupTot) * 100)));
         }
-        extraValue = topupVal || (extraUsedPercent !== null ? ('已使用 ' + extraUsedPercent + '%') : null);
-        extraSubtext = '从不过期';
+        extraValue = topupVal || (extraUsedPercent !== null ? ('Terpakai ' + extraUsedPercent + '%') : null);
+        extraSubtext = 'Tidak pernah kedaluwarsa';
       }
       return {
         planLabel,
@@ -1243,13 +1243,13 @@ pub(super) const LOGIN_CAPTURE_INIT_JS: &str = r#"(() => {
         const total = node.total_credits ?? node.monthly_limit ?? node.quota_limit;
         if (typeof total === 'number' && total > 0) {
           const pct = Math.max(0, Math.min(100, Math.round((remCredits / total) * 100)));
-          setQuota('剩余 ' + remCredits + '/' + total, pct);
+          setQuota('Sisa ' + remCredits + '/' + total, pct);
         } else {
-          setQuota('剩余额度 ' + remCredits, null);
+          setQuota('Sisa kuota ' + remCredits, null);
         }
       }
       if (node.code === 'out_of_credits' || node.error === 'rate_limit_exceeded') {
-        setQuota('额度已用尽', 0);
+        setQuota('Kuota habis', 0);
       }
       const keys = Object.keys(node);
       for (let i = 0; i < keys.length && i < 40; i++) {
@@ -1719,7 +1719,7 @@ __MAAM_AUTO_APPROVE_WATCHER__
             if (!state.busyGoneAt) state.busyGoneAt = now;
             if (now - state.busyGoneAt >= 1200 && now - state.lastMutAt >= 900) {
               state.seq += 1;
-              state.snippet = (curSnap && !isSameAsSent(curSnap)) ? curSnap : '网页会话收到新回复';
+              state.snippet = (curSnap && !isSameAsSent(curSnap)) ? curSnap : 'Balasan baru diterima di sesi web';
               state.pending = false;
             }
             return;
@@ -1735,7 +1735,7 @@ __MAAM_AUTO_APPROVE_WATCHER__
       window.__maamPopWebReply = () => {
         if (state.seq > state.poppedSeq) {
           state.poppedSeq = state.seq;
-          return { seq: state.seq, snippet: state.snippet || '网页会话收到新回复' };
+          return { seq: state.seq, snippet: state.snippet || 'Balasan baru diterima di sesi web' };
         }
         return null;
       };
@@ -2093,7 +2093,7 @@ pub(super) const IDENTITY_PROBE_JS: &str = r#"(() => {
       return makeLoading();
     }
     if (host.endsWith('muse.ai') && /^\/blocked\b/.test(path)) {
-      return makePageError('账号需安全验证或受限，请在右侧处理');
+      return makePageError('Akun perlu verifikasi keamanan atau dibatasi; tangani di panel kanan');
     }
     if (hasChatComposer && window.__maamAuthCheck && window.__maamAuthCheck.status === 'invalid') {
       if (Date.now() - (window.__maamAuthCheck.checkedAt || 0) > 5000) {
@@ -2137,7 +2137,7 @@ pub(super) const IDENTITY_PROBE_JS: &str = r#"(() => {
         if (ac.status === 'invalid') {
           return makeLoggedOut(true);
         }
-        return makePageError(isDegradedMuseSettings ? '登录态异常，请退出或清理重登' : '页面出错，请检查代理或清理重登');
+        return makePageError(isDegradedMuseSettings ? 'Sesi masuk tidak normal; keluar atau bersihkan lalu masuk lagi' : 'Halaman bermasalah; periksa proxy atau bersihkan lalu masuk lagi');
       }
       if (!/^\/(settings|profile|account)\b/.test(path) && (!ac || ac.status !== 'ok')) {
         return makeLoading();
@@ -2263,22 +2263,22 @@ pub(super) const IDENTITY_PROBE_JS: &str = r#"(() => {
           const fmtDomReset = (m) => {
             if (!m || !m[1]) return null;
             const s = m[1].trim();
-            return s ? (s.endsWith('重置') ? s : (s + ' 重置')) : null;
+            return s ? (s.endsWith('重置') ? ('Reset ' + s.slice(0, -2).trim()) : ('Reset ' + s)) : null;
           };
           const d = dPct !== null
             ? {
-                planLabel: '每日上限',
-                planValue: '已使用 ' + dPct + '%',
+                planLabel: 'Batas harian',
+                planValue: 'Terpakai ' + dPct + '%',
                 planSubtext: fmtDomReset(mDailyReset),
                 planUsedPercent: dPct,
-                extraLabel: mPct !== null ? '每月上限' : null,
-                extraValue: mPct !== null ? ('已使用 ' + mPct + '%') : null,
+                extraLabel: mPct !== null ? 'Batas bulanan' : null,
+                extraValue: mPct !== null ? ('Terpakai ' + mPct + '%') : null,
                 extraSubtext: mPct !== null ? fmtDomReset(mMonthlyReset) : null,
                 extraUsedPercent: mPct
               }
             : {
-                planLabel: '每月上限',
-                planValue: '已使用 ' + mPct + '%',
+                planLabel: 'Batas bulanan',
+                planValue: 'Terpakai ' + mPct + '%',
                 planSubtext: fmtDomReset(mMonthlyReset),
                 planUsedPercent: mPct,
                 extraLabel: null,
@@ -2299,9 +2299,9 @@ pub(super) const IDENTITY_PROBE_JS: &str = r#"(() => {
             if (max > 0) {
               const pct = Math.max(0, Math.min(100, Math.round((cur / max) * 100)));
               const d = {
-                planLabel: 'Hark 用量',
-                planValue: '已使用 ' + pct + '%',
-                planSubtext: '当前 ' + cur + ' / ' + max,
+                planLabel: 'Pemakaian Hark',
+                planValue: 'Terpakai ' + pct + '%',
+                planSubtext: cur + ' / ' + max,
                 planUsedPercent: pct,
                 extraLabel: null,
                 extraValue: null,
@@ -2315,7 +2315,7 @@ pub(super) const IDENTITY_PROBE_JS: &str = r#"(() => {
         }
       }
 
-      if (window.__maamQuota && window.__maamQuota.text && window.__maamQuota.text !== '剩余额度 100%') {
+      if (window.__maamQuota && window.__maamQuota.text && (window.__maamQuota.text !== '剩余额度 100%' && window.__maamQuota.text !== 'Sisa kuota 100%')) {
         return { text: window.__maamQuota.text, pct: window.__maamQuota.pct, detail: null };
       }
       return { text: '正在同步额度…', pct: null, detail: null };
@@ -3052,7 +3052,7 @@ pub(super) fn build_group_send_js(adapter: &SiteAdapterConfig, job_id: &str, pro
 
     const authReason = findAuthPrompt();
     if (authReason) {
-      return JSON.stringify({ ok: false, status: 'needs_auth', error: '检测到页面授权确认，请前往该账号页面点击允许' });
+      return JSON.stringify({ ok: false, status: 'needs_auth', error: 'Konfirmasi otorisasi halaman terdeteksi; buka halaman akun itu dan klik Izinkan' });
     }
 
     const loginInputs = document.querySelectorAll('input[type="password"], input[type="email"]');
@@ -3104,7 +3104,7 @@ pub(super) fn build_group_send_js(adapter: &SiteAdapterConfig, job_id: &str, pro
 
     if (!composer) {
       if ((window.__maamAuthCheck && window.__maamAuthCheck.status === 'invalid') || hasLoginForm || /^\/(login|signin|signup|auth)\b/.test(path)) {
-        return JSON.stringify({ ok: false, status: 'logged_out', error: '该账号登录态已失效，请前往重新登录' });
+        return JSON.stringify({ ok: false, status: 'logged_out', error: 'Sesi masuk akun ini kedaluwarsa; masuk lagi' });
       }
       const bodyTxt = (document.body && document.body.innerText) || '';
       const hasRetryBtn = Array.from(document.querySelectorAll('button, a, [role="button"]')).some((el) => {
@@ -3113,7 +3113,7 @@ pub(super) fn build_group_send_js(adapter: &SiteAdapterConfig, job_id: &str, pro
         return /^(?:重试|Try again|退出|Log out)$/i.test(label);
       });
       if (/^\/blocked\b/.test(path) || (/(?:^|\n)\s*(?:出错了|Something went wrong|Application Error|应用出错)\s*(?:\n|$)/.test(bodyTxt) && hasRetryBtn)) {
-        return JSON.stringify({ ok: false, status: 'page_error', error: '该账号页面出错，请检查代理或清理重登' });
+        return JSON.stringify({ ok: false, status: 'page_error', error: 'Halaman akun ini bermasalah; periksa proxy atau bersihkan lalu masuk lagi' });
       }
       if (host.includes('hark.com')) {
         const tabs = Array.from(document.querySelectorAll('button, a, [role="tab"]'));
@@ -3126,7 +3126,7 @@ pub(super) fn build_group_send_js(adapter: &SiteAdapterConfig, job_id: &str, pro
           }
         }
       }
-      return JSON.stringify({ ok: false, status: 'no_composer', error: '当前页面未找到聊天输入框，请切换至该账号会话页检查' });
+      return JSON.stringify({ ok: false, status: 'no_composer', error: 'Kotak masukan obrolan tidak ditemukan di halaman ini; beralih ke halaman sesi akun itu untuk memeriksa' });
     }
 
     const resolveChatColumn = (comp) => {
@@ -3561,7 +3561,7 @@ pub(super) fn build_group_poll_js(adapter: &SiteAdapterConfig, job_id: &str) -> 
     const jobId = __JOB_ID__;
     const job = window.__maamGroupJobs && window.__maamGroupJobs[jobId];
     if (!job) {
-      return JSON.stringify({ state: 'error', text: '', error: '页面已刷新或任务上下文已丢失' });
+      return JSON.stringify({ state: 'error', text: '', error: 'Halaman dimuat ulang atau konteks tugas hilang' });
     }
 
     const isVisibleEl = (el, minW = 16, minH = 12) => {
@@ -3620,16 +3620,16 @@ pub(super) fn build_group_poll_js(adapter: &SiteAdapterConfig, job_id: &str) -> 
         if ((pathLower.includes('/login') || pathLower.includes('/signin')) && !job.lastText && !boxTxt.includes('sudo')) {
           continue;
         }
-        const summaryRaw = boxTxt || ph || (isPassword ? '页面请求输入密码以继续执行' : '页面请求输入校验信息以继续执行');
+        const summaryRaw = boxTxt || ph || (isPassword ? 'Halaman meminta kata sandi untuk melanjutkan' : 'Halaman meminta informasi verifikasi untuk melanjutkan');
         const summary = summaryRaw.split(/\r?\n/).map((s) => s.trim()).filter(Boolean).slice(0, 4).join(' · ').slice(0, 180);
         return {
           kind: 'webview_input',
           inputMode: isPassword ? 'password' : 'text',
-          placeholder: ph || (isPassword ? '请输入密码或口令（不会保存到记录）' : '请输入确认内容'),
-          summary: summary || '页面需要输入验证信息后才能继续',
+          placeholder: ph || (isPassword ? 'Masukkan kata sandi atau frasa sandi (tidak disimpan ke catatan)' : 'Masukkan isi konfirmasi'),
+          summary: summary || 'Halaman perlu informasi verifikasi sebelum dapat melanjutkan',
           options: [
-            { label: '提交并继续', decision: 'submit', destructive: false },
-            { label: '取消', decision: 'deny', destructive: true },
+            { label: 'Kirim dan lanjutkan', decision: 'submit', destructive: false },
+            { label: 'Batal', decision: 'deny', destructive: true },
           ],
         };
       }
@@ -3646,8 +3646,8 @@ pub(super) fn build_group_poll_js(adapter: &SiteAdapterConfig, job_id: &str) -> 
             placeholder: null,
             summary: String(hit).slice(0, 180),
             options: [
-              { label: '允许', decision: 'click:allow', destructive: false },
-              { label: '拒绝', decision: 'click:deny', destructive: true },
+              { label: 'Izinkan', decision: 'click:allow', destructive: false },
+              { label: 'Tolak', decision: 'click:deny', destructive: true },
             ],
           };
         }
@@ -4435,10 +4435,10 @@ pub(super) fn build_group_poll_js(adapter: &SiteAdapterConfig, job_id: &str) -> 
     if (!isGenerating && fatalChatNet && (now - (fatalChatNet.updatedAt || fatalChatNet.startedAt)) >= 2500) {
       cleanupJob();
       const msg = (fatalChatNet.status === 401 || fatalChatNet.status === 403)
-        ? ('目标站点鉴权失效（HTTP ' + fatalChatNet.status + '），请前往该账号页面重新登录')
+        ? ('Autentikasi situs tujuan kedaluwarsa (HTTP ' + fatalChatNet.status + '); buka halaman akun itu dan masuk lagi')
         : fatalChatNet.status === 429
-          ? '触发目标站点限流（HTTP 429），请稍后点击重试'
-          : ('目标接口报错（HTTP ' + fatalChatNet.status + (fatalChatNet.errorSnippet ? '：' + fatalChatNet.errorSnippet : '') + '）');
+          ? 'Terkena rate limit situs tujuan (HTTP 429); coba lagi nanti'
+          : ('Antarmuka tujuan bermasalah (HTTP ' + fatalChatNet.status + (fatalChatNet.errorSnippet ? ': ' + fatalChatNet.errorSnippet : '') + ')');
       return JSON.stringify({ state: 'error', text: '', error: msg });
     }
 
@@ -4492,8 +4492,8 @@ pub(super) fn build_group_poll_js(adapter: &SiteAdapterConfig, job_id: &str) -> 
 
     if (isAsyncAgent && !job.lastText && !progressText && sentIntoDom && elapsedMs >= 7000) {
       progressText = okPost
-        ? ('服务端已接收（HTTP ' + okPost.status + '），等待异步回复…')
-        : '消息已发出，等待服务端响应…';
+        ? ('Server sudah menerima (HTTP ' + okPost.status + '), menunggu balasan asinkron…')
+        : 'Pesan terkirim, menunggu respons server…';
     }
 
     const timedOut = stillUnsent
@@ -4505,12 +4505,12 @@ pub(super) fn build_group_poll_js(adapter: &SiteAdapterConfig, job_id: &str) -> 
       cleanupJob();
       const waitedSec = Math.round(elapsedMs / 1000);
       const msg = stillUnsent
-        ? '消息已填入但未能自动触发发送，请前往该账号页面检查输入框'
+        ? 'Pesan sudah diisi tetapi pengiriman otomatis gagal; periksa kotak masukan di halaman akun itu'
         : okPost
-          ? ('服务端已接收消息（HTTP ' + okPost.status + '，已等待 ' + waitedSec + ' 秒），但未返回回复（可能服务端静默跳过或长连接中断），可前往查看或手动重试')
+          ? ('Server sudah menerima pesan (HTTP ' + okPost.status + ', menunggu ' + waitedSec + ' detik), tetapi tidak ada balasan (mungkin server melewatkannya diam-diam atau koneksi panjang terputus); periksa atau coba lagi manual')
           : (!sentIntoDom && !relevantNet.some((e) => e.method === 'POST'))
-            ? '未检测到发送请求发出，请检查该账号登录或网络状态后重试'
-            : ('发送后未检测到新回复（已等待 ' + waitedSec + ' 秒），可前往查看或手动重试');
+            ? 'Permintaan pengiriman tidak terdeteksi terkirim; periksa status masuk atau jaringan akun itu lalu coba lagi'
+            : ('Tidak ada balasan baru terdeteksi setelah pengiriman (menunggu ' + waitedSec + ' detik); periksa atau coba lagi manual');
       return JSON.stringify({ state: 'error', text: '', error: msg });
     }
 
@@ -4873,14 +4873,14 @@ pub(super) fn build_group_sync_latest_js(
       const matches = users.filter((el) => rawQNorm && normWs(getNodeText(el)) === rawQNorm
         && !users.some((nested) => nested !== el && el.contains(nested) && normWs(getNodeText(nested)) === rawQNorm));
       if (matches.length !== 1) {
-        return JSON.stringify({ ok: false, error: '未能确认原请求，请前往原会话查看' });
+        return JSON.stringify({ ok: false, error: 'Permintaan asal tidak dapat dikonfirmasi; periksa sesi asal' });
       }
       const anchor = matches[0];
       const nextUser = users.find((el) => !anchor.contains(el) && !el.contains(anchor)
         && (anchor.compareDocumentPosition(el) & 4));
       const stopSelectors = (adapter.stopButtonSelectors || []).filter(Boolean).join(', ');
       if (!nextUser && stopSelectors && Array.from(chatCol.querySelectorAll(stopSelectors)).some((el) => isVisibleEl(el, 16, 16))) {
-        return JSON.stringify({ ok: false, error: '原请求仍在生成，请稍后再同步' });
+        return JSON.stringify({ ok: false, error: 'Permintaan asal masih dibuat; sinkronkan lagi nanti' });
       }
       const assistantSelector = [...adapterAsst, '[data-message-author-role="assistant"]', '[data-role="assistant"]'].join(', ');
       const replies = Array.from(searchRoot.querySelectorAll(assistantSelector)).filter((el) =>
@@ -4889,7 +4889,7 @@ pub(super) fn build_group_sync_latest_js(
         && (!nextUser || (!el.contains(nextUser) && (el.compareDocumentPosition(nextUser) & 4))));
       const text = replies.filter((el) => !replies.some((other) => el !== other && other.contains(el)))
         .map((el) => cleanChrome(getNodeText(el))).filter(Boolean).join('\n\n');
-      return JSON.stringify({ ok: Boolean(text), text, error: text ? '' : '原请求暂未返回可同步的回复' });
+      return JSON.stringify({ ok: Boolean(text), text, error: text ? '' : 'Permintaan asal belum mengembalikan balasan yang dapat disinkronkan' });
     }
 
     let userAnchorEl = null;
@@ -5053,7 +5053,7 @@ pub(super) fn build_group_sync_latest_js(
     return JSON.stringify({
       ok: Boolean(text),
       text: text || '',
-      error: text ? '' : '未在当前页面检测到可同步的助手回复',
+      error: text ? '' : 'Tidak ada balasan asisten yang dapat disinkronkan terdeteksi di halaman ini',
     });
   } catch (err) {
     return JSON.stringify({ ok: false, text: '', error: String(err) });
