@@ -67,12 +67,13 @@ impl SessionManager {
       custom_providers,
       prompt_templates,
       notes,
+      account_groups,
       proxy_pools,
       provider_order,
     ) = {
       let locked = self.inner.lock().await;
       if !locked.conflicts.is_empty() {
-        return Err("存在 UUID 归属冲突，请先处理冲突后再导出".to_string());
+        return Err("Ada konflik kepemilikan UUID; selesaikan konflik dulu sebelum mengekspor".to_string());
       }
       let all_accounts = locked
         .store
@@ -120,7 +121,7 @@ impl SessionManager {
         })
         .collect::<Vec<_>>();
       if selected_set.is_some() && total_count > 0 && accounts.is_empty() {
-        return Err("请至少选择一个要同步的账号".to_string());
+        return Err("Pilih minimal satu akun untuk disinkronkan".to_string());
       }
       let proxy_pools = if !include_proxy {
         Vec::new()
@@ -194,6 +195,25 @@ impl SessionManager {
       if include_history {
         locked.storage.include_history(&mut group_chats, &mut cue_direct_chats)?;
       }
+      // ACC-07: export groups, pruning members outside a selective
+      // account export so the bundle never references missing accounts.
+      let account_groups = {
+        let kept_keys = accounts
+          .iter()
+          .map(|a| (a.provider_id.clone(), a.uuid.clone()))
+          .collect::<HashSet<(ProviderId, String)>>();
+        locked
+          .store
+          .account_groups
+          .iter()
+          .cloned()
+          .map(|mut grp| {
+            grp.members
+              .retain(|m| kept_keys.contains(&(m.provider_id.clone(), m.uuid.clone())));
+            grp
+          })
+          .collect::<Vec<_>>()
+      };
       (
         accounts,
         group_chats,
@@ -202,6 +222,7 @@ impl SessionManager {
         locked.store.custom_providers.clone(),
         locked.store.prompt_templates.clone(),
         locked.store.notes.clone(),
+        account_groups,
         proxy_pools,
         locked.store.settings.provider_order.clone(),
       )
@@ -324,6 +345,7 @@ impl SessionManager {
       custom_providers,
       prompt_templates,
       notes,
+      account_groups,
       proxy_pools,
       provider_order,
     };
@@ -386,7 +408,7 @@ impl SessionManager {
     {
       let mut locked = self.inner.lock().await;
       if !locked.conflicts.is_empty() {
-        return Err("存在 UUID 归属冲突，请先处理冲突后再导入".to_string());
+        return Err("Ada konflik kepemilikan UUID; selesaikan konflik dulu sebelum mengimpor".to_string());
       }
       let previous = locked.store.clone();
 
@@ -721,7 +743,7 @@ impl SessionManager {
           rec.cookie_expires_at_ms = None;
           rec.cookie_session_only = false;
           if rec.alias.trim().is_empty() {
-            rec.alias = format!("账号 {}", locked.store.accounts.len() + 1);
+            rec.alias = format!("Akun {}", locked.store.accounts.len() + 1);
             rec.auto_alias = true;
           }
           locked.store.accounts.push(rec);
@@ -981,6 +1003,36 @@ impl SessionManager {
         });
       }
 
+      // ACC-07: merge account groups by id; the newer updated_at_ms wins.
+      // Members are pruned to accounts that exist after the account merge.
+      for mut grp in payload.account_groups {
+        if grp.id.trim().is_empty() || grp.name.trim().is_empty() {
+          continue;
+        }
+        grp.name = grp.name.trim().chars().take(32).collect();
+        let mut seen_members: HashSet<(ProviderId, String)> = HashSet::new();
+        grp.members.retain(|m| {
+          locked
+            .store
+            .accounts
+            .iter()
+            .any(|a| a.provider_id == m.provider_id && a.uuid == m.uuid)
+            && seen_members.insert((m.provider_id.clone(), m.uuid.clone()))
+        });
+        if let Some(existing) = locked
+          .store
+          .account_groups
+          .iter_mut()
+          .find(|g| g.id == grp.id)
+        {
+          if grp.updated_at_ms > existing.updated_at_ms {
+            *existing = grp;
+          }
+        } else if locked.store.account_groups.len() < 100 {
+          locked.store.account_groups.push(grp);
+        }
+      }
+
       for mut dc in payload.cue_direct_chats {
         let Some(norm_uuid) = normalize_uuid(&dc.account_uuid) else {
           continue;
@@ -1018,7 +1070,7 @@ impl SessionManager {
             m.stage_label = None;
             if m.content.trim().is_empty() {
               m.status = GroupReplyStatus::Error;
-              m.error.get_or_insert_with(|| "同步时上轮回复未完成".to_string());
+              m.error.get_or_insert_with(|| "Balasan sebelumnya belum selesai saat sinkronisasi".to_string());
             } else {
               m.status = GroupReplyStatus::Done;
             }
@@ -1258,19 +1310,19 @@ impl SessionManager {
       }
       locked.persist_metadata()?;
       let mut notice = format!(
-        "同步完成：新增 {} 个账号，更新 {} 个账号，写入 {} 个账号登录态",
+        "Sinkronisasi selesai: {} akun ditambahkan, {} akun diperbarui, status masuk {} akun ditulis",
         added_accounts, updated_accounts, imported_cookie_accounts
       );
       if merged_proxy_pools > 0 {
-        notice.push_str(&format!("，合并 {} 个代理池", merged_proxy_pools));
+        notice.push_str(&format!(", {} proxy pool digabungkan", merged_proxy_pools));
       }
       if let Some(error) = proxy_sync_error {
-        notice.push_str(&format!("，代理池启动失败（{error}）"));
+        notice.push_str(&format!(", proxy pool gagal dimulai ({error})"));
       }
       if skipped_cookie_accounts > 0 {
-        let reason = first_cookie_err.unwrap_or_else(|| "未知错误".to_string());
+        let reason = first_cookie_err.unwrap_or_else(|| "Kesalahan tidak diketahui".to_string());
         notice.push_str(&format!(
-          "，{} 个账号登录态写入失败（{}）",
+          ", status masuk {} akun gagal ditulis ({})",
           skipped_cookie_accounts, reason
         ));
       }
@@ -1357,7 +1409,7 @@ impl SessionManager {
     let account_count = payload.accounts.len();
     let bundle_json = crate::sync_bundle::encrypt_sync_bundle(&payload, &passphrase)?;
     if bundle_json.len() > crate::sync_bundle::MAX_SYNC_BODY_BYTES {
-      return Err("加密备份超过 16 MB 导入上限，请分批选择账号导出".to_string());
+      return Err("Cadangan terenkripsi melebihi batas impor 16 MB; ekspor akun dalam beberapa batch".to_string());
     }
     let filename = format!("account-manager-sync-{}.maam", now_ms() / 1000);
 
@@ -1496,7 +1548,7 @@ impl SessionManager {
       mode: "relay".to_string(),
       relay_url: Some(base_url),
       address: format!("{host} / {}", &prepared.channel_id[..8]),
-      passphrase: "每次随机 256-bit 密钥（仅含于二维码）".to_string(),
+      passphrase: "Kunci acak 256-bit setiap kali (hanya ada di kode QR)".to_string(),
       sync_uri: prepared.sync_uri,
       qr_svg: prepared.qr_svg,
       expires_at_ms: prepared.expires_at_ms,
@@ -1551,7 +1603,7 @@ impl SessionManager {
     #[cfg(not(mobile))]
     {
       let _ = app;
-      Err("桌面端请使用加密备份文件或输入局域网同步地址".to_string())
+      Err("Di desktop, gunakan file cadangan terenkripsi atau masukkan alamat sinkronisasi jaringan lokal".to_string())
     }
   }
 
@@ -1624,7 +1676,7 @@ impl SessionManager {
         res.resolved_gist_id.as_deref(),
         None,
         None,
-        Some("云端连接测试通过"),
+        Some("Uji koneksi cloud berhasil"),
       )
       .await;
     Ok(res)
@@ -1674,7 +1726,7 @@ impl SessionManager {
         resolved_gist_id.as_deref(),
         Some(&passphrase),
         Some(exported_at),
-        Some("已手动加密上传至云端"),
+        Some("Sudah diunggah terenkripsi secara manual ke cloud"),
       )
       .await;
     Ok(crate::sync_bundle::CloudSyncPushResult {
@@ -1709,7 +1761,7 @@ impl SessionManager {
         None,
         Some(&passphrase),
         Some(exported_at),
-        Some("已从云端拉取并合并"),
+        Some("Sudah diambil dari cloud dan digabungkan"),
       )
       .await;
     self.apply_sync_bundle(app, payload, include_proxy).await
@@ -1777,9 +1829,9 @@ impl SessionManager {
         next.sync_events_cursor = 0;
       }
       next.last_sync_status = if auto_sync_enabled {
-        format!("已开启自动同步（每 {interval} 分钟 / 登录变更即时触发）")
+        format!("Sinkronisasi otomatis aktif (setiap {interval} menit / langsung saat status masuk berubah)")
       } else {
-        "自动同步已关闭".to_string()
+        "Sinkronisasi otomatis mati".to_string()
       };
       locked.store.settings.webdav = next.clone();
       if let Err(err) = locked.persist_metadata() {
@@ -1921,7 +1973,7 @@ impl SessionManager {
         .await
       {
         Ok(res) => return Ok(res.snapshot),
-        Err(err) if err.contains("404") || err.contains("尚无") => return Ok(snap),
+        Err(err) if err.contains("404") || err.contains("尚无") || err.contains("belum ada") => return Ok(snap),
         Err(err) => return Err(err),
       }
     }
@@ -1964,7 +2016,7 @@ impl SessionManager {
       sync_realtime_enabled: false,
     };
     let _ = self
-      .persist_cloud_sync_config(app, &cfg, None, None, None, Some("WebDAV 连接测试通过"))
+      .persist_cloud_sync_config(app, &cfg, None, None, None, Some("Uji koneksi WebDAV berhasil"))
       .await;
     Ok(res)
   }
@@ -2191,18 +2243,18 @@ impl SessionManager {
     if crate::sync_bundle::validate_cloud_sync_request_config(&req_cfg, true).is_err() {
       return;
     }
-    let prefix = if is_startup { "启动" } else { "恢复" };
+    let prefix = if is_startup { "Saat mulai" } else { "Saat pulih" };
     let _guard = self.webdav_sync_lock.lock().await;
     let encrypted = match crate::sync_bundle::download_cloud_sync_bundle(app, &req_cfg).await {
       Ok(data) => data,
       Err(err) => {
-        if err.contains("404") || err.contains("尚无") || err.contains("不存在") {
+        if err.contains("404") || err.contains("尚无") || err.contains("不存在") || err.contains("belum ada") || err.contains("tidak ditemukan") {
           self
             .update_webdav_sync_meta(
               app,
               None,
               None,
-              "云端尚无备份，变更后将自动创建".to_string(),
+              "Cadangan cloud belum ada; akan dibuat otomatis setelah ada perubahan".to_string(),
               None,
             )
             .await;
@@ -2212,7 +2264,7 @@ impl SessionManager {
               app,
               None,
               None,
-              format!("{prefix}自动拉取跳过：{err}"),
+              format!("{prefix}: pengambilan otomatis dilewati: {err}"),
               None,
             )
             .await;
@@ -2224,7 +2276,7 @@ impl SessionManager {
       Ok(p) => p,
       Err(err) => {
         self
-          .update_webdav_sync_meta(app, None, None, format!("自动解密失败：{err}"), None)
+          .update_webdav_sync_meta(app, None, None, format!("Dekripsi otomatis gagal: {err}"), None)
           .await;
         return;
       }
@@ -2236,7 +2288,7 @@ impl SessionManager {
           app,
           Some(now_ms()),
           None,
-          format!("{prefix}检查：本地已是最新"),
+          format!("{prefix}: pemeriksaan: data lokal sudah terbaru"),
           None,
         )
         .await;
@@ -2256,7 +2308,7 @@ impl SessionManager {
             Some(now_ms()),
             Some(remote_ts),
             format!(
-              "{prefix}已自动合并（新增 {} / 更新 {} 账号 / 同步 {} 登录态）",
+              "{prefix}: digabungkan otomatis ({} ditambah / {} akun diperbarui / {} status masuk disinkronkan)",
               res.summary.added_accounts,
               res.summary.updated_accounts,
               res.summary.imported_cookie_accounts
@@ -2271,7 +2323,7 @@ impl SessionManager {
             app,
             None,
             None,
-            format!("{prefix}自动合并失败：{err}"),
+            format!("{prefix}: penggabungan otomatis gagal: {err}"),
             None,
           )
           .await;
@@ -2354,7 +2406,7 @@ impl SessionManager {
             app,
             None,
             Some(remote_ts_seen),
-            format!("自动同步打包失败：{err}"),
+            format!("Pengemasan sinkronisasi otomatis gagal: {err}"),
             None,
           )
           .await;
@@ -2370,7 +2422,7 @@ impl SessionManager {
             app,
             None,
             Some(remote_ts_seen),
-            format!("自动加密失败：{err}"),
+            format!("Enkripsi otomatis gagal: {err}"),
             None,
           )
           .await;
@@ -2383,9 +2435,9 @@ impl SessionManager {
           .last_pushed_mutation_version
           .store(target_ver, Ordering::SeqCst);
         let status_label = if bypass_interval {
-          "登录态变更已自动同步至云端".to_string()
+          "Perubahan status masuk sudah disinkronkan otomatis ke cloud".to_string()
         } else {
-          "自动静默同步完成".to_string()
+          "Sinkronisasi otomatis senyap selesai".to_string()
         };
         self
           .update_webdav_sync_meta(
@@ -2403,7 +2455,7 @@ impl SessionManager {
             app,
             None,
             Some(remote_ts_seen),
-            format!("自动上传失败：{err}"),
+            format!("Unggahan otomatis gagal: {err}"),
             None,
           )
           .await;
@@ -2741,7 +2793,7 @@ impl SessionManager {
       let w = &locked.store.settings.webdav;
       if w.provider != CloudSyncProvider::SelfHosted || w.sync_passphrase.trim().chars().count() < 4
       {
-        return Err("尚未配置自建同步加密口令".to_string());
+        return Err("Frasa sandi enkripsi sinkronisasi self-hosted belum diatur".to_string());
       }
       (w.sync_passphrase.clone(), w.sync_device_id.clone())
     };
@@ -2841,7 +2893,7 @@ impl SessionManager {
                 message.status = GroupReplyStatus::Error;
                 message
                   .error
-                  .get_or_insert_with(|| "同步时上轮回复未完成".to_string());
+                  .get_or_insert_with(|| "Balasan sebelumnya belum selesai saat sinkronisasi".to_string());
               } else {
                 message.status = GroupReplyStatus::Done;
               }
@@ -2912,7 +2964,7 @@ impl SessionManager {
                 message.status = GroupReplyStatus::Error;
                 message
                   .error
-                  .get_or_insert_with(|| "同步时上轮回复未完成".to_string());
+                  .get_or_insert_with(|| "Balasan sebelumnya belum selesai saat sinkronisasi".to_string());
               } else {
                 message.status = GroupReplyStatus::Done;
               }
@@ -3118,9 +3170,9 @@ impl SessionManager {
 
             if !remote_allowed || matched_ext.is_none() {
               let err_text = if !remote_allowed {
-                "目标电脑未开启「允许远程控制」或电脑控制开关".to_string()
+                "Komputer tujuan belum mengaktifkan ‘Izinkan kontrol jarak jauh’ atau sakelar kontrol komputer".to_string()
               } else {
-                "目标电脑未找到对应的本地 Agent 配置".to_string()
+                "Pengaturan Agent lokal yang sesuai tidak ditemukan di komputer tujuan".to_string()
               };
               let err_msg = GroupChatMessage {
                 id: assistant_msg_id.clone(),
@@ -3129,7 +3181,7 @@ impl SessionManager {
                 sender_name: matched_ext
                   .as_ref()
                   .map(|e| e.name.clone())
-                  .unwrap_or_else(|| "远程电脑".to_string()),
+                  .unwrap_or_else(|| "Komputer jarak jauh".to_string()),
                 content: String::new(),
                 created_at_ms: now_ms(),
                 status: GroupReplyStatus::Error,
@@ -3205,7 +3257,7 @@ impl SessionManager {
               });
             let clean_content = content.trim().chars().take(20000).collect::<String>();
             let base_p = if clean_content.is_empty() && !attachments.is_empty() {
-              "请查看并处理我上传的附件。"
+              "Lihat dan proses lampiran yang saya unggah."
             } else {
               clean_content.as_str()
             };
@@ -3227,7 +3279,7 @@ impl SessionManager {
               id: user_msg_id.clone(),
               role: "user".to_string(),
               sender: None,
-              sender_name: "我（远程）".to_string(),
+              sender_name: "Saya (jarak jauh)".to_string(),
               content: clean_content.clone(),
               created_at_ms: created_at_ms.min(now_ts),
               status: GroupReplyStatus::Done,
@@ -3253,7 +3305,7 @@ impl SessionManager {
               status: GroupReplyStatus::Sending,
               targets: Vec::new(),
               error: None,
-              stage_label: Some("收到远程指令，正在处理…".to_string()),
+              stage_label: Some("Perintah jarak jauh diterima, sedang diproses…".to_string()),
               hop_depth: 0,
               auto_routed_channel: None,
               media: Vec::new(),
@@ -3302,9 +3354,9 @@ impl SessionManager {
                   m.pending_approval = None;
                   m.status = GroupReplyStatus::Streaming;
                   m.stage_label = Some(if decision.to_ascii_lowercase().contains("deny") {
-                    "远程已拒绝，继续处理…".to_string()
+                    "Jarak jauh menolak, melanjutkan pemrosesan…".to_string()
                   } else {
-                    "远程已授权，继续执行…".to_string()
+                    "Jarak jauh mengizinkan, melanjutkan eksekusi…".to_string()
                   });
                   changed = true;
                 }
@@ -3354,7 +3406,7 @@ impl SessionManager {
               immediate_tool_rejects.push((
                 call_id,
                 source_device_id,
-                "目标电脑未开启「允许远程控制」".to_string(),
+                "Komputer tujuan belum mengaktifkan ‘Izinkan kontrol jarak jauh’".to_string(),
               ));
               continue;
             }
@@ -3509,7 +3561,7 @@ impl SessionManager {
               crate::storage::ComputerUseApprovalMode::AutoGuiAskShell,
             ) => None,
             _ if call.approved_by_user => None,
-            _ => Some("目标电脑权限策略未授权远程直接执行该高危操作"),
+            _ => Some("Kebijakan izin komputer tujuan tidak mengizinkan eksekusi langsung jarak jauh untuk operasi berisiko tinggi ini"),
           };
           let (ok, mut text, screenshot_jpeg_b64, outbound_file, mut outbound_file_name, mut outbound_file_blob_sha256, mut outbound_file_mime, mut outbound_file_size_bytes) =
             if let Some(msg) = policy_err {
@@ -3547,11 +3599,11 @@ impl SessionManager {
                       outbound_file_size_bytes = Some(bytes.len() as u64);
                     }
                     Err(e) => {
-                      text.push_str(&format!("\n（文件加密上传同步失败：{e}）"));
+                      text.push_str(&format!("\n(Unggahan sinkronisasi file terenkripsi gagal: {e})"));
                     }
                   }
                 } else if bytes.len() > crate::sync_bundle::MAX_SYNC_BLOB_RAW_BYTES {
-                  text.push_str("\n（文件超过 14MB 远程同步上限，无法直接回传手机端）");
+                  text.push_str("\n(File melebihi batas sinkronisasi jarak jauh 14MB dan tidak dapat dikirim langsung kembali ke ponsel)");
                 }
               }
             }
@@ -3687,9 +3739,9 @@ impl SessionManager {
       }
       next.last_sync_at_ms = now_ms();
       next.last_sync_status = if is_register {
-        format!("已注册并登录自建账号 {}", auth.username)
+        format!("Terdaftar dan masuk ke akun self-hosted {}", auth.username)
       } else {
-        format!("已登录自建账号 {}", auth.username)
+        format!("Sudah masuk ke akun self-hosted {}", auth.username)
       };
       locked.store.settings.webdav = next.clone();
       if let Err(err) = locked.persist_metadata() {
@@ -3725,7 +3777,7 @@ impl SessionManager {
       let locked = self.inner.lock().await;
       let w = &locked.store.settings.webdav;
       if w.provider != CloudSyncProvider::SelfHosted || w.auth_token.trim().is_empty() {
-        return Err("请先登录自建同步账号".to_string());
+        return Err("Masuk dulu ke akun sinkronisasi self-hosted".to_string());
       }
       (w.url.clone(), w.auth_token.clone())
     };
@@ -3741,7 +3793,7 @@ impl SessionManager {
       let locked = self.inner.lock().await;
       let w = &locked.store.settings.webdav;
       if w.provider != CloudSyncProvider::SelfHosted || w.auth_token.trim().is_empty() {
-        return Err("请先登录自建同步账号".to_string());
+        return Err("Masuk dulu ke akun sinkronisasi self-hosted".to_string());
       }
       (
         w.url.clone(),
@@ -3773,7 +3825,7 @@ impl SessionManager {
     let snap = {
       let mut locked = self.inner.lock().await;
       locked.store.settings.webdav.auth_token.clear();
-      locked.store.settings.webdav.last_sync_status = "已退出自建同步账号".to_string();
+      locked.store.settings.webdav.last_sync_status = "Sudah keluar dari akun sinkronisasi self-hosted".to_string();
       locked.remote_hosts.clear();
       locked.persist_metadata()?;
       locked.self_hosted_sync_status = self.self_hosted_rt.status();
@@ -3793,9 +3845,9 @@ impl SessionManager {
       let mut locked = self.inner.lock().await;
       locked.store.settings.webdav.last_sync_at_ms = now_ms();
       locked.store.settings.webdav.last_sync_status = if applied > 0 {
-        format!("已同步 {applied} 条最新消息与变更")
+        format!("{applied} pesan dan perubahan terbaru sudah disinkronkan")
       } else {
-        "实时消息已是最新".to_string()
+        "Pesan real-time sudah terbaru".to_string()
       };
       locked.persist_or_notify(MessageWrites::Unchanged);
       locked.self_hosted_sync_status = self.self_hosted_rt.status();
