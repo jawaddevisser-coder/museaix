@@ -282,6 +282,8 @@ export interface AppSettings {
   replySoundCustomName?: string | null;
   replySoundCustomDataUrl?: string | null;
   notifyOnlyWhenBackground?: boolean;
+  slotKeeperEnabled?: boolean;
+  slotKeeperIntervalMins?: number;
   aiNoteAccessEnabled?: boolean;
   relayProxy?: RelayProxyConfig;
   webdav?: WebDavConfig;
@@ -314,6 +316,23 @@ export interface AiReplyNotificationPayload {
   showPopup: boolean;
   onlyWhenBackground: boolean;
   windowFocused?: boolean;
+}
+
+export interface NotificationRecord {
+  id: string;
+  createdAtMs: number;
+  kind: "direct" | "group" | "alert" | "update" | string;
+  title: string;
+  body: string;
+  providerId?: string | null;
+  accountUuid?: string | null;
+  groupId?: string | null;
+  read: boolean;
+}
+
+export interface NotificationCenterState {
+  items: NotificationRecord[];
+  unreadCount: number;
 }
 
 export interface ProxyTestResult {
@@ -600,6 +619,14 @@ export interface GroupChatRecord {
   crossMemberContext?: boolean;
 }
 
+export interface AccountGroupRecord {
+  id: string;
+  name: string;
+  members: AccountKey[];
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
 export interface NoteRecord {
   id: string;
   title: string;
@@ -659,6 +686,7 @@ export interface ManagerSnapshot {
   customProviders?: CustomProviderRecord[];
   promptTemplates?: PromptTemplate[];
   notes?: NoteRecord[];
+  accountGroups?: AccountGroupRecord[];
   selfHostedSyncStatus?: SelfHostedSyncStatus;
   localDeviceId?: string;
   localDeviceName?: string;
@@ -809,4 +837,13 @@ export interface CommunityQrInfo {
   githubUrl: string;
   updatedAt: string | null;
   source: string;
+}
+
+export interface SlotKeeperStatus {
+  supported: boolean;
+  enabled: boolean;
+  intervalMins: number;
+  lastRunMs?: number | null;
+  lastResult?: string | null;
+  nextRunEstimateMs?: number | null;
 }

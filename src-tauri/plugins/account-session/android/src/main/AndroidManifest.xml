@@ -4,10 +4,10 @@
          features; removed: ACCESS_NETWORK_STATE (no code reads network
          state), WRITE_EXTERNAL_STORAGE/READ_EXTERNAL_STORAGE legacy
          storage (downloads use MediaStore on API 29+ and the app-specific
-         directory below that). RECEIVE_BOOT_COMPLETED and WAKE_LOCK from
-         the notification plugin are removed in the final manifest by
-         scripts/sync-android-resources.mjs because no scheduled
-         notifications are used. -->
+         directory below that). RECEIVE_BOOT_COMPLETED and WAKE_LOCK are
+         contributed by WorkManager (SLOT-01 Slot Keeper periodic check,
+         opt-in) and kept in the final manifest; see
+         scripts/sync-android-resources.mjs. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- Updater self-install of the downloaded APK (user-confirmed). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />

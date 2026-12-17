@@ -5,10 +5,11 @@ use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::sync::Mutex;
 
-const SCHEMA: i64 = 1;
+const SCHEMA: i64 = 2;
 const TABLES: &[&str] = &[
   "state", "accounts", "groups", "group_members", "conversations", "topics", "proxy_pools",
   "proxy_nodes", "external_agents", "custom_providers", "prompt_templates", "notes",
+  "notifications", "account_groups",
 ];
 const GROUP_WINDOW: usize = 120;
 const DIRECT_WINDOW: usize = 80;
@@ -131,7 +132,7 @@ impl Writer<'_> {
       }
     }
     if self.next.rows.insert(key, stamp).is_some() {
-      return Err(format!("{table} 中有重复记录，已取消保存").into());
+      return Err(format!("Ada catatan duplikat di {table}; penyimpanan dibatalkan").into());
     }
     Ok(())
   }
@@ -152,7 +153,7 @@ impl Writer<'_> {
     let base = self.old.starts.get(&owner).copied().unwrap_or_default();
     let start = base + cache_start(messages, limit);
     if self.next.starts.insert(owner.clone(), start).is_some() {
-      return Err("会话标识重复，已取消保存".into());
+      return Err("ID percakapan duplikat; penyimpanan dibatalkan".into());
     }
     if self.old.starts.get(&owner) != Some(&start) {
       self.connection.prepare_cached(
@@ -171,7 +172,7 @@ impl Writer<'_> {
         let key = ("messages", owner.clone(), message.id.clone());
         if let Some(stamp) = self.old.rows.get(&key).filter(|stamp| stamp.0 == position) {
           if self.next.rows.insert(key, *stamp).is_some() {
-            return Err("消息标识重复，已取消保存".into());
+            return Err("ID pesan duplikat; penyimpanan dibatalkan".into());
           }
           let task_key = ("tasks", owner.clone(), message.id.clone());
           if let Some(task_stamp) = self.old.rows.get(&task_key) {
@@ -200,6 +201,8 @@ impl Writer<'_> {
     self.collection("custom_providers", "", &store.custom_providers, |provider| provider.id.clone())?;
     self.collection("prompt_templates", "", &store.prompt_templates, |template| template.id.clone())?;
     self.collection("notes", "", &store.notes, |note| note.id.clone())?;
+    self.collection("notifications", "", &store.notifications, |n| n.id.clone())?;
+    self.collection("account_groups", "", &store.account_groups, |group| group.id.clone())?;
     for (position, pool) in store.proxy_pools.iter().enumerate() {
       let mut head = pool.clone();
       head.subscription_nodes.clear();
@@ -299,7 +302,7 @@ impl Reader<'_> {
       let payload: String = row.get(2)?;
       let mut message: GroupChatMessage = serde_json::from_str(&payload)?;
       if message.id != id || position != first + messages.len() {
-        return Err("消息标识或顺序不匹配".into());
+        return Err("ID atau urutan pesan tidak cocok".into());
       }
       if position >= start {
         self.index.rows.insert(("messages", owner.clone(), id.clone()), (position, Sha256::digest(payload.as_bytes()).into()));
@@ -313,7 +316,7 @@ impl Reader<'_> {
       messages.push(message);
     }
     if messages.is_empty() || first + messages.len() <= start {
-      return Err("数据库缺少会话消息".into());
+      return Err("Pesan percakapan tidak ada di database".into());
     }
     Ok(messages)
   }
@@ -325,11 +328,11 @@ impl Reader<'_> {
       .collect::<rusqlite::Result<_>>()?;
     let mut state: Vec<Value> = reader.collection("state", "")?;
     if state.len() != 2 {
-      return Err("数据库缺少应用配置".into());
+      return Err("Pengaturan aplikasi tidak ada di database".into());
     }
     let (version, last_committed, pending_cleanup) = serde_json::from_value(state.remove(1))?;
     if version != STORE_VERSION {
-      return Err("不支持此账号数据版本".into());
+      return Err("Versi data akun ini tidak didukung".into());
     }
     let mut store = AccountsStoreFile {
       version, last_committed, pending_cleanup, settings: serde_json::from_value(state.remove(0))?,
@@ -341,6 +344,8 @@ impl Reader<'_> {
       custom_providers: reader.collection("custom_providers", "")?,
       prompt_templates: reader.collection("prompt_templates", "")?,
       notes: reader.collection("notes", "")?,
+      notifications: reader.collection("notifications", "")?,
+      account_groups: reader.collection("account_groups", "")?,
     };
     for pool in &mut store.proxy_pools {
       pool.subscription_nodes = reader.collection("proxy_nodes", &pool.id)?;
@@ -408,14 +413,14 @@ fn recover_interrupted(store: &mut AccountsStoreFile) -> bool {
       }
       if message.task.is_some() || message.content.trim().is_empty() {
         message.status = GroupReplyStatus::Error;
-        message.error.get_or_insert_with(|| "上次应用退出时未完成生成".to_string());
+        message.error.get_or_insert_with(|| "Pembuatan belum selesai saat aplikasi terakhir ditutup".to_string());
       } else {
         message.status = GroupReplyStatus::Done;
       }
     } else if message.status == GroupReplyStatus::WaitingApproval && message.pending_approval.is_none() {
       changed = true;
       message.status = GroupReplyStatus::Error;
-      message.error.get_or_insert_with(|| "上次授权请求状态不完整".to_string());
+      message.error.get_or_insert_with(|| "Status permintaan otorisasi terakhir tidak lengkap".to_string());
     }
   }
   changed
@@ -466,7 +471,7 @@ impl Database {
           "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table')", [], |row| row.get(0)
         )?;
         if nonempty || backup.try_exists()? {
-          return Err("账号数据库未初始化且存在旧数据，已停止写入".into());
+          return Err("Database akun belum diinisialisasi dan data lama ada; penulisan dihentikan".into());
         }
         migrated = legacy.try_exists()?;
         let mut source = if migrated { read_legacy(&legacy)? } else { AccountsStoreFile::default() };
@@ -482,13 +487,31 @@ impl Database {
         let (mut copy, index) = Reader::load(&transaction, true)?;
         crate::secure_storage::decrypt_store_secrets(&mut copy, &secret_key);
         if copy != source {
-          return Err("账号数据导入校验失败".into());
+          return Err("Validasi impor data akun gagal".into());
         }
         let check: String = transaction.query_row("PRAGMA quick_check", [], |row| row.get(0))?;
         if check != "ok" {
-          return Err("数据库完整性校验失败".into());
+          return Err("Validasi integritas database gagal".into());
         }
         (copy, index)
+      }
+      1 => {
+        // MSG-02 + ACC-07: additive tables only; existing data untouched.
+        transaction.execute_batch(
+          "CREATE TABLE IF NOT EXISTS notifications (
+             owner TEXT NOT NULL, id TEXT NOT NULL, position INTEGER NOT NULL,
+             payload TEXT NOT NULL, PRIMARY KEY(owner, id)
+           ) WITHOUT ROWID;
+           CREATE TABLE IF NOT EXISTS account_groups (
+             owner TEXT NOT NULL, id TEXT NOT NULL, position INTEGER NOT NULL,
+             payload TEXT NOT NULL, PRIMARY KEY(owner, id)
+           ) WITHOUT ROWID;",
+        )?;
+        transaction.pragma_update(None, "user_version", SCHEMA)?;
+        let (mut loaded, index) = Reader::load(&transaction, false)?;
+        decrypt_report =
+          crate::secure_storage::decrypt_store_secrets(&mut loaded, &secret_key);
+        (loaded, index)
       }
       SCHEMA => {
         let (mut loaded, index) = Reader::load(&transaction, false)?;
@@ -496,7 +519,7 @@ impl Database {
           crate::secure_storage::decrypt_store_secrets(&mut loaded, &secret_key);
         (loaded, index)
       }
-      _ => return Err("数据库版本不兼容，请使用更新版本的叠号".into()),
+      _ => return Err("Versi database tidak kompatibel; gunakan MuseAIX versi yang lebih baru".into()),
     };
     transaction.commit()?;
     connection.execute_batch("PRAGMA journal_mode=WAL;")?;
@@ -507,7 +530,7 @@ impl Database {
     let mut notice = None;
     if decrypt_report.failed_fields > 0 {
       notice = Some(
-        "部分本地保存的密码/令牌无法解密，已清空，需要重新填写；账号与登录状态不受影响"
+        "Sebagian kata sandi/token yang tersimpan lokal tidak dapat didekripsi dan sudah dikosongkan; isi ulang. Akun dan status masuk tidak terpengaruh"
           .to_string(),
       );
     }
@@ -626,11 +649,11 @@ impl AccountStorage {
                 secret_key,
               },
               store,
-              Some(format!("数据迁移未完成，暂用原存储，下次启动自动重试：{error}")),
+              Some(format!("Migrasi data belum selesai; sementara memakai penyimpanan asal dan akan dicoba lagi otomatis saat aplikasi dibuka berikutnya: {error}")),
             );
           }
         }
-        let notice = format!("无法加载本地账号数据，已停止写入并保留原文件：{error}");
+        let notice = format!("Data akun lokal tidak dapat dimuat; penulisan dihentikan dan file asal dipertahankan: {error}");
         (
           Self {
             database: None,
@@ -663,7 +686,7 @@ impl AccountStorage {
     let Some(database) = &self.database else {
       return Ok(());
     };
-    let database = database.lock().map_err(|_| "数据库状态异常")?;
+    let database = database.lock().map_err(|_| "Status database tidak normal")?;
     for (owner, messages, _) in conversations(groups, chats) {
       let start = database.index.starts.get(&owner).copied().unwrap_or_default();
       if start == 0 {
@@ -715,7 +738,7 @@ impl AccountStorage {
       "SELECT COALESCE((SELECT first_live FROM threads WHERE owner=?1), 0)", [owner], |row| row.get(0)
     ).map_err(|error| error.to_string())?;
     if before == 0 || before > start {
-      return Err("当前会话已变更，请重新加载".into());
+      return Err("Percakapan saat ini sudah berubah; muat ulang".into());
     }
     Self::read_history(&transaction, owner, before, 40)
   }
@@ -740,7 +763,7 @@ impl AccountStorage {
       messages.push(message);
     }
     if messages.len() != limit.min(before) {
-      return Err("历史消息读取不完整".to_string());
+      return Err("Pembacaan riwayat pesan tidak lengkap".to_string());
     }
     messages.reverse();
     Ok(messages)
@@ -748,13 +771,13 @@ impl AccountStorage {
 
   pub fn save(&mut self, store: &mut AccountsStoreFile, messages: MessageWrites<'_>) -> Result<(), String> {
     if let Some(database) = &mut self.database {
-      return database.get_mut().map_err(|_| "数据库状态异常".to_string())?
-        .save(store, messages).map_err(|error| format!("保存本地数据失败：{error}"));
+      return database.get_mut().map_err(|_| "Status database tidak normal".to_string())?
+        .save(store, messages).map_err(|error| format!("Gagal menyimpan data lokal: {error}"));
     }
     if let Some(legacy) = &self.legacy {
       return save_store_atomic(legacy, store, &self.secret_key);
     }
-    Err(self.error.clone().unwrap_or_else(|| "本地存储不可用".to_string()))
+    Err(self.error.clone().unwrap_or_else(|| "Penyimpanan lokal tidak tersedia".to_string()))
   }
 }
 

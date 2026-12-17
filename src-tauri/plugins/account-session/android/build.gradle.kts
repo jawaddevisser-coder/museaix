@@ -66,6 +66,9 @@ dependencies {
     implementation("androidx.activity:activity-ktx:1.9.3")
     implementation("androidx.browser:browser:1.8.0")
     implementation("androidx.webkit:webkit:1.18.0")
+    // SLOT-01 Slot Keeper: periodic background health check. WorkManager
+    // respects Doze/battery saver; minimum periodic interval is 15 min.
+    implementation("androidx.work:work-runtime-ktx:2.10.0")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     implementation(project(":tauri-android"))
 }

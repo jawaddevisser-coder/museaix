@@ -32,7 +32,7 @@ fn engine_api() -> Result<(Start, Stop), String> {
   static API: OnceLock<Result<(Library, Start, Stop), String>> = OnceLock::new();
   let (_, start, stop) = API
     .get_or_init(|| unsafe {
-      let load_error = |error| format!("加载移动端 sing-box 失败: {error}");
+      let load_error = |error| format!("Gagal memuat sing-box seluler: {error}");
       let library = Library::new("libdiehao_sing_box.so").map_err(load_error)?;
       let start = *library
         .get::<Start>(b"DiehaoSingBoxStart\0")
@@ -74,7 +74,7 @@ impl Engine {
     let handle = unsafe { start(config.as_ptr(), error.as_mut_ptr(), error.len()) };
     if handle == 0 {
       let error = unsafe { CStr::from_ptr(error.as_ptr()) }.to_string_lossy();
-      return Err(format!("启动移动端 sing-box 失败: {error}"));
+      return Err(format!("Gagal memulai sing-box seluler: {error}"));
     }
     Ok(Self { handle, stop })
   }
@@ -121,7 +121,7 @@ fn allocate_ports(count: usize) -> Result<Vec<u16>, String> {
         .map(|listener| listener.local_addr().map(|address| address.port()))
         .collect()
     })
-    .map_err(|error| format!("分配订阅节点本地端口失败: {error}"))
+    .map_err(|error| format!("Gagal mengalokasikan port lokal node langganan: {error}"))
 }
 
 fn standalone_node(node: &SubscriptionNode) -> SubscriptionNode {
@@ -243,7 +243,7 @@ pub async fn validate_subscription_nodes(
     Engine::start_config(config).map(drop)
   })
   .await
-  .map_err(|error| format!("校验订阅节点失败: {error}"))?
+  .map_err(|error| format!("Gagal memvalidasi node langganan: {error}"))?
 }
 
 pub async fn sync_runtime(pools: &[ProxyPool], enable_ipv6: bool) -> Result<(), String> {
@@ -265,7 +265,7 @@ pub async fn sync_runtime(pools: &[ProxyPool], enable_ipv6: bool) -> Result<(), 
   let gen = {
     let mut state = RUNTIME
       .lock()
-      .map_err(|_| "移动端 sing-box 状态锁异常".to_string())?;
+      .map_err(|_| "Kunci status sing-box seluler bermasalah".to_string())?;
     if state.closed {
       return Ok(());
     }
@@ -286,7 +286,7 @@ pub async fn sync_runtime(pools: &[ProxyPool], enable_ipv6: bool) -> Result<(), 
     if entries.is_empty() {
       let mut state = RUNTIME
         .lock()
-        .map_err(|_| "移动端 sing-box 状态锁异常".to_string())?;
+        .map_err(|_| "Kunci status sing-box seluler bermasalah".to_string())?;
       if state.closed || state.generation != gen {
         return Ok(());
       }
@@ -316,8 +316,8 @@ pub async fn sync_runtime(pools: &[ProxyPool], enable_ipv6: bool) -> Result<(), 
           let first_reason = invalid_idx
             .first()
             .map(|(_, r)| r.as_str())
-            .unwrap_or("节点配置无效");
-          return Err(format!("订阅节点均未通过移动端 sing-box 校验: {first_reason}"));
+            .unwrap_or("Konfigurasi node tidak valid");
+          return Err(format!("Tidak ada node langganan yang lolos validasi sing-box seluler: {first_reason}"));
         }
       }
       let mut last_err = None;
@@ -337,7 +337,7 @@ pub async fn sync_runtime(pools: &[ProxyPool], enable_ipv6: bool) -> Result<(), 
       }
       let (ports, engine) = match started {
         Some(pair) => pair,
-        None => return Err(last_err.unwrap_or_else(|| "启动移动端 sing-box 失败".to_string())),
+        None => return Err(last_err.unwrap_or_else(|| "Gagal memulai sing-box seluler".to_string())),
       };
       let mut pools = HashMap::<String, Vec<PoolLocalNode>>::new();
       for ((pool_id, node), port) in active_entries.into_iter().zip(ports) {
@@ -357,7 +357,7 @@ pub async fn sync_runtime(pools: &[ProxyPool], enable_ipv6: bool) -> Result<(), 
       Ok(next) => {
         let mut state = RUNTIME
           .lock()
-          .map_err(|_| "移动端 sing-box 状态锁异常".to_string())?;
+          .map_err(|_| "Kunci status sing-box seluler bermasalah".to_string())?;
         if state.closed || state.generation != gen {
           drop(state);
           drop(next);
@@ -372,7 +372,7 @@ pub async fn sync_runtime(pools: &[ProxyPool], enable_ipv6: bool) -> Result<(), 
     }
   })
   .await
-  .map_err(|error| format!("移动端 sing-box 任务失败: {error}"))?
+  .map_err(|error| format!("Tugas sing-box seluler gagal: {error}"))?
 }
 
 pub async fn test_subscription_nodes_temp(
@@ -404,7 +404,7 @@ pub async fn test_subscription_nodes_temp(
             invalid_probes.push((
               n.id.clone(),
               n.name.clone(),
-              Err(format!("节点配置无效: {reason}")),
+              Err(format!("Konfigurasi node tidak valid: {reason}")),
             ));
           }
           valid_idx.into_iter().map(|i| batch[i].clone()).collect()
@@ -419,7 +419,7 @@ pub async fn test_subscription_nodes_temp(
       Ok::<_, String>((Some(engine), endpoints, invalid_probes))
     })
     .await
-    .map_err(|error| format!("订阅节点测速任务失败: {error}"))??;
+    .map_err(|error| format!("Tugas uji kecepatan node langganan gagal: {error}"))??;
     results.extend(invalid_probes);
     if !endpoints.is_empty() {
       results.extend(

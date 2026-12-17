@@ -577,3 +577,62 @@ pub fn unwrap_secret_key(app: &AppHandle, wrapped_base64: &str) -> Result<String
     .map_err(|e| e.to_string())?;
   Ok(resp.result)
 }
+
+/// SLOT-01 Slot Keeper: non-secret account-slot health snapshot handed to
+/// the Android WorkManager worker. Contains no cookies, tokens or message
+/// content — only what the background check needs to warn the user.
+#[cfg(target_os = "android")]
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SlotKeeperAccountSnapshot {
+  pub alias: String,
+  pub provider_label: String,
+  pub logged_out: bool,
+  pub quota_depleted: bool,
+  pub cookie_expires_at_ms: Option<u64>,
+}
+
+#[cfg(target_os = "android")]
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SlotKeeperStatusResponse {
+  pub enabled: bool,
+  pub interval_mins: u32,
+  pub last_run_ms: Option<u64>,
+  pub last_result: Option<String>,
+  pub next_run_estimate_ms: Option<u64>,
+}
+
+#[cfg(target_os = "android")]
+pub async fn configure_slot_keeper(
+  app: &AppHandle,
+  enabled: bool,
+  interval_mins: u32,
+  accounts: Vec<SlotKeeperAccountSnapshot>,
+) -> Result<SlotKeeperStatusResponse, String> {
+  let bridge = app.state::<MobileSessionBridge<tauri::Wry>>();
+  bridge
+    .0
+    .run_mobile_plugin_async(
+      "configureSlotKeeper",
+      serde_json::json!({
+        "enabled": enabled,
+        "intervalMins": interval_mins,
+        "accounts": accounts,
+      }),
+    )
+    .await
+    .map_err(|e| e.to_string())
+}
+
+#[cfg(target_os = "android")]
+pub async fn slot_keeper_status(
+  app: &AppHandle,
+) -> Result<SlotKeeperStatusResponse, String> {
+  let bridge = app.state::<MobileSessionBridge<tauri::Wry>>();
+  bridge
+    .0
+    .run_mobile_plugin_async("slotKeeperStatus", serde_json::json!({}))
+    .await
+    .map_err(|e| e.to_string())
+}

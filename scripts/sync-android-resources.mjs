@@ -48,19 +48,17 @@ writeFileSync(zhStringsPath, replaceLabels(strings, zhAppLabel));
 //   fullBackupContent (Android 11-) excluding all app data from cloud
 //   backup and device transfer (plugin res/xml/maam_*.xml).
 // - tools:node="remove" for permissions no retained feature uses:
-//   RECEIVE_BOOT_COMPLETED and WAKE_LOCK come from tauri-plugin-notification
-//   (only immediate reply notifications are used, never scheduled ones, so
-//   boot restore and wake locks are unnecessary); READ/WRITE_EXTERNAL_STORAGE
-//   are legacy storage permissions (downloads use MediaStore / app-specific
-//   storage). POST_NOTIFICATIONS from the same plugin is kept for reply
-//   notifications on Android 13+.
+//   READ/WRITE_EXTERNAL_STORAGE are legacy storage permissions (downloads
+//   use MediaStore / app-specific storage). RECEIVE_BOOT_COMPLETED and
+//   WAKE_LOCK are KEPT since SLOT-01 Slot Keeper: WorkManager needs boot
+//   restore to reschedule its periodic work and holds a wake lock only
+//   while a check runs. POST_NOTIFICATIONS is kept for reply
+//   notifications on Android 13+ and Slot Keeper warnings.
 const genAndroid = new URL("../src-tauri/gen/android/", import.meta.url);
 const genManifestPath = new URL("app/src/main/AndroidManifest.xml", genAndroid);
 const genGradlePath = new URL("app/build.gradle.kts", genAndroid);
 
 const REMOVED_PERMISSIONS = [
-  "android.permission.RECEIVE_BOOT_COMPLETED",
-  "android.permission.WAKE_LOCK",
   "android.permission.READ_EXTERNAL_STORAGE",
   "android.permission.WRITE_EXTERNAL_STORAGE",
 ];

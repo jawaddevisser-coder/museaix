@@ -1,0 +1,141 @@
+# MuseAIX — Changes from Upstream (Apache License 2.0 §4(b))
+
+Upstream: multi-agent-account-manager ("Diehao") by ldjx7, baseline commit `86049d670bdad731fc23c75c91815340e1fcc2c0`.
+This file lists the changes made in this fork, as referenced by NOTICE and CREDITS.md.
+
+## Summary by commit (oldest first)
+
+- baf9819 rebrand: MuseAIX identity (name, application ID, icon, third-party notice)
+- 564cb46 rebrand: add MuseAIX icon binaries
+- 4b689c8 rebrand: add MuseAIX icon binaries
+- 3140931 rebrand: add MuseAIX icon binaries
+- 6a926f9 rebrand: add MuseAIX icon binaries
+- a2ee31e rebrand: add MuseAIX icon binaries
+- 57b23dc rebrand: add MuseAIX icon binaries
+- 9a8e743 rebrand: add MuseAIX icon binaries
+- d640b96 rebrand: add MuseAIX icon binaries
+- 23f3182 security: keystore-backed secret storage and snapshot masking
+- 2b6f890 security: stronger sync passphrase, QR config without plaintext secrets, cookie copy/import warnings
+- a268eb6 security: disable cleartext, disable backup, trim Android permissions
+- fd9fa22 security: policy-based auto-approve with audit log and log redaction
+- 2e84a6a security: fork updater with mandatory SHA-256, PRIVACY.md and SBOM
+- 8f1efa4 rebrand: MuseAIX UI strings and in-app About screen
+- ed9086c release: signing config reading local keystore outside repo
+- fa52990 i18n: add Bahasa Indonesia locale; blank upstream community/sponsor menus
+- 30d0d4e chore: remove upstream community/sponsor QR assets
+- 3df57fb chore: remove upstream community/sponsor QR assets
+- c9ad115 chore: remove upstream community/sponsor QR assets
+- 83e5fa4 chore: remove upstream community/sponsor QR assets
+- 3d6af6b chore: remove upstream community/sponsor QR assets
+
+## Files changed vs baseline (109 files)
+
+- .gitignore
+- CREDITS.md
+- NOTICE
+- PRIVACY.md
+- SBOM.md
+- SIGNING.md
+- branding/icon-1024.png
+- branding/icon-foreground-1024.png
+- branding/make-icon.py
+- index.html
+- keystore.properties.example
+- package.json
+- public/community-qr.jpg
+- public/community-wechat-qr.jpg
+- public/logos/app-logo.svg
+- public/sponsor-alipay.jpg
+- public/sponsor-binance.png
+- public/sponsor-wechat.jpg
+- scripts/check-locale-keys.mjs
+- scripts/generate-sbom.mjs
+- scripts/sync-android-resources.mjs
+- src-tauri/Cargo.toml
+- src-tauri/icons/128x128.png
+- src-tauri/icons/128x128@2x.png
+- src-tauri/icons/32x32.png
+- src-tauri/icons/64x64.png
+- src-tauri/icons/Square107x107Logo.png
+- src-tauri/icons/Square142x142Logo.png
+- src-tauri/icons/Square150x150Logo.png
+- src-tauri/icons/Square284x284Logo.png
+- src-tauri/icons/Square30x30Logo.png
+- src-tauri/icons/Square310x310Logo.png
+- src-tauri/icons/Square44x44Logo.png
+- src-tauri/icons/Square71x71Logo.png
+- src-tauri/icons/Square89x89Logo.png
+- src-tauri/icons/StoreLogo.png
+- src-tauri/icons/android/mipmap-hdpi/ic_launcher.png
+- src-tauri/icons/android/mipmap-hdpi/ic_launcher_foreground.png
+- src-tauri/icons/android/mipmap-hdpi/ic_launcher_round.png
+- src-tauri/icons/android/mipmap-mdpi/ic_launcher.png
+- src-tauri/icons/android/mipmap-mdpi/ic_launcher_foreground.png
+- src-tauri/icons/android/mipmap-mdpi/ic_launcher_round.png
+- src-tauri/icons/android/mipmap-xhdpi/ic_launcher.png
+- src-tauri/icons/android/mipmap-xhdpi/ic_launcher_foreground.png
+- src-tauri/icons/android/mipmap-xhdpi/ic_launcher_round.png
+- src-tauri/icons/android/mipmap-xxhdpi/ic_launcher.png
+- src-tauri/icons/android/mipmap-xxhdpi/ic_launcher_foreground.png
+- src-tauri/icons/android/mipmap-xxhdpi/ic_launcher_round.png
+- src-tauri/icons/android/mipmap-xxxhdpi/ic_launcher.png
+- src-tauri/icons/android/mipmap-xxxhdpi/ic_launcher_foreground.png
+- src-tauri/icons/android/mipmap-xxxhdpi/ic_launcher_round.png
+- src-tauri/icons/android/values/ic_launcher_background.xml
+- src-tauri/icons/icon.icns
+- src-tauri/icons/icon.ico
+- src-tauri/icons/icon.png
+- src-tauri/icons/ios/AppIcon-20x20@1x.png
+- src-tauri/icons/ios/AppIcon-20x20@2x-1.png
+- src-tauri/icons/ios/AppIcon-20x20@2x.png
+- src-tauri/icons/ios/AppIcon-20x20@3x.png
+- src-tauri/icons/ios/AppIcon-29x29@1x.png
+- src-tauri/icons/ios/AppIcon-29x29@2x-1.png
+- src-tauri/icons/ios/AppIcon-29x29@2x.png
+- src-tauri/icons/ios/AppIcon-29x29@3x.png
+- src-tauri/icons/ios/AppIcon-40x40@1x.png
+- src-tauri/icons/ios/AppIcon-40x40@2x-1.png
+- src-tauri/icons/ios/AppIcon-40x40@2x.png
+- src-tauri/icons/ios/AppIcon-40x40@3x.png
+- src-tauri/icons/ios/AppIcon-512@2x.png
+- src-tauri/icons/ios/AppIcon-60x60@2x.png
+- src-tauri/icons/ios/AppIcon-60x60@3x.png
+- src-tauri/icons/ios/AppIcon-76x76@1x.png
+- src-tauri/icons/ios/AppIcon-76x76@2x.png
+- src-tauri/icons/ios/AppIcon-83.5x83.5@2x.png
+- src-tauri/plugins/account-session/android/src/main/AndroidManifest.xml
+- src-tauri/plugins/account-session/android/src/main/java/com/ldjx/accountmanager/AccountSessionPlugin.kt
+- src-tauri/plugins/account-session/android/src/main/java/com/ldjx/accountmanager/AccountWebActivity.kt
+- src-tauri/plugins/account-session/android/src/main/res/xml/maam_backup_rules.xml
+- src-tauri/plugins/account-session/android/src/main/res/xml/maam_data_extraction_rules.xml
+- src-tauri/plugins/account-session/android/src/main/res/xml/maam_network_security_config.xml
+- src-tauri/plugins/account-session/src/lib.rs
+- src-tauri/src/auto_approve.rs
+- src-tauri/src/lib.rs
+- src-tauri/src/log_redact.rs
+- src-tauri/src/platform.rs
+- src-tauri/src/protocol_cue.rs
+- src-tauri/src/protocol_hark.rs
+- src-tauri/src/protocol_muse.rs
+- src-tauri/src/secure_storage.rs
+- src-tauri/src/session_manager/accounts_proxy.rs
+- src-tauri/src/session_manager/bridges_im.rs
+- src-tauri/src/session_manager/cloud_sync.rs
+- src-tauri/src/session_manager/direct_chat.rs
+- src-tauri/src/session_manager/group_chat.rs
+- src-tauri/src/session_manager/group_execution.rs
+- src-tauri/src/session_manager/mod.rs
+- src-tauri/src/session_manager/tests.rs
+- src-tauri/src/session_manager/webview_scripts.rs
+- src-tauri/src/singbox_mobile.rs
+- src-tauri/src/singbox_sidecar.rs
+- src-tauri/src/storage.rs
+- src-tauri/src/storage/database.rs
+- src-tauri/src/sync_bundle.rs
+- src-tauri/src/updater.rs
+- src-tauri/tauri.conf.json
+- src/i18n.ts
+- src/locales/en.ts
+- src/locales/id.ts
+- src/main.ts
+- src/types.ts

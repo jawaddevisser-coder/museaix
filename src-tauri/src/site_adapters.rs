@@ -227,7 +227,7 @@ pub fn builtin_site_adapters() -> Vec<SiteAdapterConfig> {
     },
     SiteAdapterConfig {
       id: "generic".to_string(),
-      name: "通用适配兜底".to_string(),
+      name: "Adapter umum (cadangan)".to_string(),
       host_patterns: svec(&["*"]),
       composer_selectors: svec(&[
         "textarea",
@@ -288,24 +288,24 @@ fn parse_overrides_str(raw: &str) -> Result<Vec<SiteAdapterConfig>, String> {
     return Ok(Vec::new());
   }
   let val: Value =
-    serde_json::from_str(trimmed).map_err(|e| format!("站点适配 JSON 语法错误: {e}"))?;
+    serde_json::from_str(trimmed).map_err(|e| format!("Kesalahan sintaks JSON adapter situs: {e}"))?;
   let list_val = if val.is_array() {
     val
   } else if let Some(arr) = val.get("adapters").and_then(|v| v.as_array()) {
     Value::Array(arr.clone())
   } else {
-    return Err("站点适配 JSON 必须是数组或包含 adapters 数组的对象".to_string());
+    return Err("JSON adapter situs harus berupa array atau objek yang berisi array adapters".to_string());
   };
   let mut parsed: Vec<SiteAdapterConfig> = serde_json::from_value(list_val)
-    .map_err(|e| format!("站点适配字段格式无效: {e}"))?;
+    .map_err(|e| format!("Format kolom adapter situs tidak valid: {e}"))?;
   for item in &mut parsed {
     item.id = item.id.trim().to_string();
     item.name = item.name.trim().to_string();
     if item.id.is_empty() || item.name.is_empty() {
-      return Err("每个站点适配规则都必须包含非空的 id 和 name".to_string());
+      return Err("Setiap aturan adapter situs harus memiliki id dan name yang tidak kosong".to_string());
     }
     if item.host_patterns.is_empty() {
-      return Err(format!("站点规则「{}」至少需要一个 hostPatterns", item.id));
+      return Err(format!("Aturan situs '{}' membutuhkan minimal satu hostPatterns", item.id));
     }
   }
   Ok(parsed)
@@ -395,21 +395,21 @@ pub fn validate_and_save_overrides(
   let parsed = parse_overrides_str(trimmed)?;
   let path = override_file_path(app_data_dir);
   if let Some(parent) = path.parent() {
-    fs::create_dir_all(parent).map_err(|e| format!("创建配置目录失败: {e}"))?;
+    fs::create_dir_all(parent).map_err(|e| format!("Gagal membuat direktori konfigurasi: {e}"))?;
   }
   let pretty =
-    serde_json::to_vec_pretty(&parsed).map_err(|e| format!("序列化站点规则失败: {e}"))?;
+    serde_json::to_vec_pretty(&parsed).map_err(|e| format!("Gagal menserialisasi aturan situs: {e}"))?;
   let tmp_path = path.with_file_name(format!(".site_adapters.tmp.{}", Uuid::new_v4().simple()));
   {
-    let mut f = File::create(&tmp_path).map_err(|e| format!("创建临时规则文件失败: {e}"))?;
+    let mut f = File::create(&tmp_path).map_err(|e| format!("Gagal membuat file aturan sementara: {e}"))?;
     f.write_all(&pretty)
-      .map_err(|e| format!("写入规则文件失败: {e}"))?;
+      .map_err(|e| format!("Gagal menulis file aturan: {e}"))?;
     f.sync_all()
-      .map_err(|e| format!("同步规则文件失败: {e}"))?;
+      .map_err(|e| format!("Gagal menyinkronkan file aturan: {e}"))?;
   }
   fs::rename(&tmp_path, &path).map_err(|e| {
     let _ = fs::remove_file(&tmp_path);
-    format!("替换 site_adapters.json 失败: {e}")
+    format!("Gagal mengganti site_adapters.json: {e}")
   })?;
   Ok(get_adapters_snapshot(app_data_dir))
 }
@@ -417,7 +417,7 @@ pub fn validate_and_save_overrides(
 pub fn reset_overrides(app_data_dir: &Path) -> Result<SiteAdaptersSnapshot, String> {
   let path = override_file_path(app_data_dir);
   if path.exists() {
-    fs::remove_file(&path).map_err(|e| format!("删除自定义站点规则失败: {e}"))?;
+    fs::remove_file(&path).map_err(|e| format!("Gagal menghapus aturan situs kustom: {e}"))?;
   }
   Ok(get_adapters_snapshot(app_data_dir))
 }

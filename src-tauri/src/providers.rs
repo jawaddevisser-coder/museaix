@@ -143,7 +143,7 @@ fn builtin_web_provider(id: &str, name: &str, entry: &str, allowed_hosts: &[&str
       name: name.to_string(),
       short_name: name.to_string(),
       enabled: true,
-      status_text: "网页隔离".to_string(),
+      status_text: "Web terisolasi".to_string(),
       entry_url: entry.to_string(),
       homepage_url: entry.to_string(),
       callback_origins: vec![entry_url.origin().ascii_serialization()],
@@ -162,7 +162,7 @@ pub fn builtin_provider_specs() -> Vec<ProviderSpec> {
         name: "Muse · Meta".to_string(),
         short_name: "Muse".to_string(),
         enabled: true,
-        status_text: "已启用".to_string(),
+        status_text: "Aktif".to_string(),
         entry_url: "https://muse.ai/".to_string(),
         homepage_url: "https://muse.ai/".to_string(),
         callback_origins: vec![
@@ -206,7 +206,7 @@ pub fn builtin_provider_specs() -> Vec<ProviderSpec> {
         name: "Hark".to_string(),
         short_name: "Hark".to_string(),
         enabled: true,
-        status_text: "已启用".to_string(),
+        status_text: "Aktif".to_string(),
         entry_url: "https://app.hark.com/".to_string(),
         homepage_url: "https://hark.com/".to_string(),
         callback_origins: vec![
@@ -233,7 +233,7 @@ pub fn builtin_provider_specs() -> Vec<ProviderSpec> {
         name: "Cue · Manus".to_string(),
         short_name: "Cue".to_string(),
         enabled: true,
-        status_text: "已启用".to_string(),
+        status_text: "Aktif".to_string(),
         entry_url: "https://cue.im/login?from=desktop&type=signIn&desktopAgents=1&redirectUrl=https%3A%2F%2Fcue.im%2Flogin-success%3FdesktopAgents%3D1%26agentsScheme%3Dcuedev".to_string(),
         homepage_url: "https://cue.im/".to_string(),
         callback_origins: vec![
@@ -262,10 +262,10 @@ pub fn builtin_provider_specs() -> Vec<ProviderSpec> {
     ProviderSpec {
       info: ProviderInfo {
         id: ProviderId::xiaodou(),
-        name: "小豆 · 豆包".to_string(),
-        short_name: "小豆".to_string(),
+        name: "Xiaodou · Doubao".to_string(),
+        short_name: "Xiaodou".to_string(),
         enabled: true,
-        status_text: "已启用".to_string(),
+        status_text: "Aktif".to_string(),
         entry_url: "https://www.doubao.com/".to_string(),
         homepage_url: "https://www.doubao.com/".to_string(),
         callback_origins: vec![
@@ -300,7 +300,7 @@ pub fn builtin_provider_specs() -> Vec<ProviderSpec> {
         name: "ChatGPT · Dot".to_string(),
         short_name: "Dot".to_string(),
         enabled: true,
-        status_text: "已启用".to_string(),
+        status_text: "Aktif".to_string(),
         entry_url: "https://chatgpt.com/dots".to_string(),
         homepage_url: "https://chatgpt.com/dots".to_string(),
         callback_origins: vec![
@@ -373,7 +373,7 @@ pub fn sync_custom_providers(records: &[crate::storage::CustomProviderRecord]) {
           name: rec.name.trim().to_string(),
           short_name,
           enabled: true,
-          status_text: "自定义站点".to_string(),
+          status_text: "Situs kustom".to_string(),
           entry_url: parsed.to_string(),
           homepage_url: origin.clone(),
           callback_origins: vec![origin],

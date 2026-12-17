@@ -96,7 +96,7 @@ pub fn resolve_secret_input(input: &str, stored: &str) -> String {
 
 fn encrypt_value(key: &SecretKey, aad: &str, plaintext: &str) -> Result<String, String> {
   let cipher = Aes256Gcm::new_from_slice(key.as_bytes())
-    .map_err(|_| "初始化密钥存储加密器失败".to_string())?;
+    .map_err(|_| "Gagal menginisialisasi enkriptor penyimpanan kunci".to_string())?;
   let mut nonce_bytes = [0u8; 12];
   OsRng.fill_bytes(&mut nonce_bytes);
   let ciphertext = cipher
@@ -107,7 +107,7 @@ fn encrypt_value(key: &SecretKey, aad: &str, plaintext: &str) -> Result<String, 
         aad: aad.as_bytes(),
       },
     )
-    .map_err(|_| "加密本地密钥失败".to_string())?;
+    .map_err(|_| "Gagal mengenkripsi kunci lokal".to_string())?;
   let mut blob = nonce_bytes.to_vec();
   blob.extend_from_slice(&ciphertext);
   Ok(format!("{ENCRYPTED_PREFIX}{}", B64.encode(blob)))
@@ -116,16 +116,16 @@ fn encrypt_value(key: &SecretKey, aad: &str, plaintext: &str) -> Result<String, 
 fn decrypt_value(key: &SecretKey, aad: &str, value: &str) -> Result<String, String> {
   let encoded = value
     .strip_prefix(ENCRYPTED_PREFIX)
-    .ok_or_else(|| "本地密钥格式无效".to_string())?;
+    .ok_or_else(|| "Format kunci lokal tidak valid".to_string())?;
   let blob = B64
     .decode(encoded.trim())
-    .map_err(|_| "本地密钥数据损坏".to_string())?;
+    .map_err(|_| "Data kunci lokal rusak".to_string())?;
   if blob.len() <= 12 {
-    return Err("本地密钥数据损坏".to_string());
+    return Err("Data kunci lokal rusak".to_string());
   }
   let (nonce_bytes, ciphertext) = blob.split_at(12);
   let cipher = Aes256Gcm::new_from_slice(key.as_bytes())
-    .map_err(|_| "初始化密钥存储解密器失败".to_string())?;
+    .map_err(|_| "Gagal menginisialisasi dekriptor penyimpanan kunci".to_string())?;
   let plaintext = cipher
     .decrypt(
       Nonce::from_slice(nonce_bytes),
@@ -134,8 +134,8 @@ fn decrypt_value(key: &SecretKey, aad: &str, value: &str) -> Result<String, Stri
         aad: aad.as_bytes(),
       },
     )
-    .map_err(|_| "本地密钥解密失败（密钥不匹配或数据损坏）".to_string())?;
-  String::from_utf8(plaintext).map_err(|_| "本地密钥内容无效".to_string())
+    .map_err(|_| "Dekripsi kunci lokal gagal (kunci tidak cocok atau data rusak)".to_string())?;
+  String::from_utf8(plaintext).map_err(|_| "Isi kunci lokal tidak valid".to_string())
 }
 
 /// Visit every secret string field in the store with a stable AAD path.
@@ -328,7 +328,7 @@ pub fn decrypt_store_secrets(
     match decrypt_value(key, aad, raw)
       .and_then(|json| {
         serde_json::from_str::<serde_json::Value>(&json)
-          .map_err(|_| "订阅节点数据无效".to_string())
+          .map_err(|_| "Data node langganan tidak valid".to_string())
       }) {
       Ok(restored) => {
         *outbound = restored;
@@ -539,16 +539,16 @@ pub fn mask_snapshot_secrets(
 
 fn write_private_file(path: &Path, bytes: &[u8]) -> Result<(), String> {
   if let Some(parent) = path.parent() {
-    fs::create_dir_all(parent).map_err(|e| format!("创建应用数据目录失败: {e}"))?;
+    fs::create_dir_all(parent).map_err(|e| format!("Gagal membuat direktori data aplikasi: {e}"))?;
   }
   let tmp = path.with_extension("tmp");
-  fs::write(&tmp, bytes).map_err(|e| format!("写入密钥文件失败: {e}"))?;
+  fs::write(&tmp, bytes).map_err(|e| format!("Gagal menulis file kunci: {e}"))?;
   #[cfg(unix)]
   {
     use std::os::unix::fs::PermissionsExt;
     let _ = fs::set_permissions(&tmp, fs::Permissions::from_mode(0o600));
   }
-  fs::rename(&tmp, path).map_err(|e| format!("保存密钥文件失败: {e}"))?;
+  fs::rename(&tmp, path).map_err(|e| format!("Gagal menyimpan file kunci: {e}"))?;
   #[cfg(unix)]
   {
     use std::os::unix::fs::PermissionsExt;
@@ -602,7 +602,7 @@ pub fn resolve_android_secret_key(
         .and_then(|key_b64| {
           B64
             .decode(key_b64.trim())
-            .map_err(|_| "密钥解包结果损坏".to_string())
+            .map_err(|_| "Hasil pembukaan kunci rusak".to_string())
         }) {
         Ok(bytes) if bytes.len() == 32 => {
           let mut key = [0u8; 32];
@@ -629,7 +629,7 @@ pub fn resolve_android_secret_key(
       return (
         key,
         Some(
-          "本地密钥存储无法解锁（Android Keystore），已保存的同步密码/令牌需要重新填写；账号与登录状态不受影响"
+          "Penyimpanan kunci lokal tidak dapat dibuka (Android Keystore); kata sandi/token sinkronisasi yang tersimpan perlu diisi ulang; akun dan status masuk tidak terpengaruh"
             .to_string(),
         ),
       );
@@ -651,7 +651,7 @@ fn generate_and_wrap_android_key(
         crate::log_line!("[secure-storage] failed to store wrapped DEK: {err}");
         return (
           key,
-          Some("本地密钥存储初始化失败，同步密码/令牌可能无法跨重启保存".to_string()),
+          Some("Inisialisasi penyimpanan kunci lokal gagal; kata sandi/token sinkronisasi mungkin tidak tersimpan melewati mulai ulang".to_string()),
         );
       }
       (key, None)
@@ -660,7 +660,7 @@ fn generate_and_wrap_android_key(
       crate::log_line!("[secure-storage] Android Keystore wrap failed: {err}");
       (
         key,
-        Some("本地密钥存储初始化失败（Android Keystore），同步密码/令牌可能无法跨重启保存".to_string()),
+        Some("Inisialisasi penyimpanan kunci lokal gagal (Android Keystore); kata sandi/token sinkronisasi mungkin tidak tersimpan melewati mulai ulang".to_string()),
       )
     }
   }
