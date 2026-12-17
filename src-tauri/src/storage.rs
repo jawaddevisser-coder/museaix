@@ -24,6 +24,10 @@ fn default_silent_sync_interval_mins() -> u16 {
   15
 }
 
+fn default_slot_keeper_interval_mins() -> u16 {
+  60
+}
+
 fn default_webdav_filename() -> String {
   "maam-sync.maam".to_string()
 }
@@ -572,6 +576,12 @@ pub struct AppSettings {
   pub reply_sound_custom_data_url: Option<String>,
   #[serde(default)]
   pub notify_only_when_background: bool,
+  /// SLOT-01 Slot Keeper (Android only): opt-in periodic background
+  /// account-slot health check via WorkManager. Default off.
+  #[serde(default)]
+  pub slot_keeper_enabled: bool,
+  #[serde(default = "default_slot_keeper_interval_mins")]
+  pub slot_keeper_interval_mins: u16,
   #[serde(default)]
   pub ai_note_access_enabled: bool,
   #[serde(default)]
@@ -612,6 +622,8 @@ impl Default for AppSettings {
       reply_sound_custom_name: None,
       reply_sound_custom_data_url: None,
       notify_only_when_background: false,
+      slot_keeper_enabled: false,
+      slot_keeper_interval_mins: default_slot_keeper_interval_mins(),
       ai_note_access_enabled: false,
       relay_proxy: RelayProxyConfig::default(),
       webdav: WebDavConfig::default(),
@@ -1157,6 +1169,22 @@ pub struct GroupChatRecord {
   pub cross_member_context: bool,
 }
 
+/// ACC-07 account group: a named organizational folder of accounts,
+/// distinct from a multi-AI group chat. An account may belong to several
+/// account groups; deleting a group never deletes its accounts.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountGroupRecord {
+  pub id: String,
+  pub name: String,
+  #[serde(default)]
+  pub members: Vec<AccountKey>,
+  #[serde(default)]
+  pub created_at_ms: u64,
+  #[serde(default)]
+  pub updated_at_ms: u64,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NoteRecord {
@@ -1174,6 +1202,29 @@ pub struct NoteRecord {
   pub created_at_ms: u64,
   #[serde(default)]
   pub updated_at_ms: u64,
+}
+
+/// One persisted Notification Center entry (MSG-02). Body is a short,
+/// already-redacted preview only -- never secrets or full message text.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NotificationRecord {
+  pub id: String,
+  #[serde(default)]
+  pub created_at_ms: u64,
+  /// direct | group | alert | update
+  pub kind: String,
+  pub title: String,
+  #[serde(default)]
+  pub body: String,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub provider_id: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub account_uuid: Option<String>,
+  #[serde(default, skip_serializing_if = "Option::is_none")]
+  pub group_id: Option<String>,
+  #[serde(default)]
+  pub read: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1205,26 +1256,26 @@ pub fn default_prompt_templates() -> Vec<PromptTemplate> {
     PromptTemplate {
       id: "builtin-sum".to_string(),
       shortcut: "sum".to_string(),
-      title: "总结核心要点".to_string(),
-      content: "请用条理清晰的分点方式总结以上内容的核心结论、关键数据与待办事项：\n".to_string(),
+      title: "Rangkum poin inti".to_string(),
+      content: "Rangkum kesimpulan inti, data penting, dan hal yang harus dilakukan dari isi di atas dalam poin-poin yang rapi:\n".to_string(),
     },
     PromptTemplate {
       id: "builtin-tr".to_string(),
       shortcut: "tr".to_string(),
-      title: "中英专业翻译".to_string(),
-      content: "请将以下内容自然准确地翻译为简体中文（如原文已是中文则译为地道英文），保留专业术语：\n".to_string(),
+      title: "Terjemahan profesional".to_string(),
+      content: "Terjemahkan isi berikut secara alami dan akurat ke Bahasa Indonesia (jika aslinya sudah Bahasa Indonesia, terjemahkan ke Bahasa Inggris yang natural), pertahankan istilah teknis:\n".to_string(),
     },
     PromptTemplate {
       id: "builtin-code".to_string(),
       shortcut: "code".to_string(),
-      title: "代码审查与优化".to_string(),
-      content: "请审查以下代码或报错信息，指出潜在 bug、性能隐患并给出直接可运行的修改方案：\n".to_string(),
+      title: "Tinjauan dan optimasi kode".to_string(),
+      content: "Tinjau kode atau pesan kesalahan berikut, tunjukkan potensi bug dan masalah kinerja, lalu berikan perbaikan yang langsung dapat dijalankan:\n".to_string(),
     },
     PromptTemplate {
       id: "builtin-polish".to_string(),
       shortcut: "polish".to_string(),
-      title: "润色与精简表达".to_string(),
-      content: "请在不改变原意的前提下润色以下文案，使表达更简洁、专业且重点突出：\n".to_string(),
+      title: "Poles dan ringkas tulisan".to_string(),
+      content: "Poles tulisan berikut tanpa mengubah maknanya agar lebih ringkas, profesional, dan menonjolkan poin penting:\n".to_string(),
     },
   ]
 }
@@ -1285,6 +1336,10 @@ pub struct AccountsStoreFile {
   #[serde(default)]
   pub notes: Vec<NoteRecord>,
   #[serde(default)]
+  pub notifications: Vec<NotificationRecord>,
+  #[serde(default)]
+  pub account_groups: Vec<AccountGroupRecord>,
+  #[serde(default)]
   pub settings: AppSettings,
 }
 
@@ -1302,6 +1357,8 @@ impl Default for AccountsStoreFile {
       custom_providers: Vec::new(),
       prompt_templates: default_prompt_templates(),
       notes: Vec::new(),
+      notifications: Vec::new(),
+      account_groups: Vec::new(),
       settings: AppSettings::default(),
     }
   }
@@ -1426,7 +1483,7 @@ fn migrate_from_value(root: impl std::borrow::Borrow<Value>) -> Result<(Accounts
   let root = root.borrow();
   let obj = root
     .as_object()
-    .ok_or_else(|| "accounts.json 根节点不是对象".to_string())?;
+    .ok_or_else(|| "Node akar accounts.json bukan objek".to_string())?;
 
   let file_version = obj
     .get("version")
@@ -1530,27 +1587,27 @@ fn migrate_from_value(root: impl std::borrow::Borrow<Value>) -> Result<(Accounts
     for item in arr {
       let item_obj = item
         .as_object()
-        .ok_or_else(|| "账号条目格式错误".to_string())?;
+        .ok_or_else(|| "Format entri akun salah".to_string())?;
       let raw_uuid = item_obj
         .get("uuid")
         .or_else(|| item_obj.get("id"))
         .and_then(|v| v.as_str())
-        .ok_or_else(|| "账号缺少 UUID".to_string())?;
-      let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "账号 UUID 非法".to_string())?;
+        .ok_or_else(|| "Akun tidak memiliki UUID".to_string())?;
+      let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "UUID akun tidak valid".to_string())?;
       let provider_id = match item_obj.get("providerId").or_else(|| item_obj.get("provider_id")) {
         Some(v) => {
-          let s = v.as_str().ok_or_else(|| "providerId 非法".to_string())?;
+          let s = v.as_str().ok_or_else(|| "providerId tidak valid".to_string())?;
           match ProviderId::parse(s) {
             Some(pid) => pid,
             None if s.trim().to_ascii_lowercase().starts_with("custom-") => {
               dirty = true;
               continue;
             }
-            None => return Err(format!("未知服务标识: {s}")),
+            None => return Err(format!("ID layanan tidak dikenal: {s}")),
           }
         }
         None if is_legacy => ProviderId::muse(),
-        None => return Err("新版配置账号缺少 providerId".to_string()),
+        None => return Err("Akun pengaturan versi baru tidak memiliki providerId".to_string()),
       };
       if !provider_id.is_builtin() && !valid_custom_ids.contains(provider_id.as_str()) {
         dirty = true;
@@ -1562,7 +1619,7 @@ fn migrate_from_value(root: impl std::borrow::Borrow<Value>) -> Result<(Accounts
         .and_then(|v| v.as_str())
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| format!("账号 {}", &uuid[..8]));
+        .unwrap_or_else(|| format!("Akun {}", &uuid[..8]));
       let created_at_ms = item_obj
         .get("createdAtMs")
         .or_else(|| item_obj.get("created_at_ms"))
@@ -1613,7 +1670,7 @@ fn migrate_from_value(root: impl std::borrow::Borrow<Value>) -> Result<(Accounts
         .or_else(|| item_obj.get("quota_percent"))
         .and_then(|v| v.as_u64())
         .map(|n| n.min(100) as u8);
-      if quota_detail.is_none() && quota_text.as_deref() == Some("剩余额度 100%") {
+      if quota_detail.is_none() && matches!(quota_text.as_deref(), Some("剩余额度 100%") | Some("Sisa kuota 100%")) {
         quota_text = None;
         quota_percent = None;
       }
@@ -1815,6 +1872,20 @@ fn migrate_from_value(root: impl std::borrow::Borrow<Value>) -> Result<(Accounts
       .and_then(|v| v.as_bool())
     {
       settings.enable_protocol_transport = proto;
+    }
+    if let Some(enabled) = settings_obj
+      .get("slotKeeperEnabled")
+      .or_else(|| settings_obj.get("slot_keeper_enabled"))
+      .and_then(|v| v.as_bool())
+    {
+      settings.slot_keeper_enabled = enabled;
+    }
+    if let Some(interval) = settings_obj
+      .get("slotKeeperIntervalMins")
+      .or_else(|| settings_obj.get("slot_keeper_interval_mins"))
+      .and_then(|v| v.as_u64())
+    {
+      settings.slot_keeper_interval_mins = interval.clamp(15, 24 * 60) as u16;
     }
     if let Some(notif) = settings_obj
       .get("replyNotificationEnabled")
@@ -2448,10 +2519,10 @@ fn migrate_from_value(root: impl std::borrow::Borrow<Value>) -> Result<(Accounts
               dirty = true;
               if let Some(task) = task.as_mut() {
                 task.submission_unconfirmed |= raw_status == GroupReplyStatus::Streaming;
-                error.get_or_insert_with(|| "上次应用退出时未完成生成".to_string());
+                error.get_or_insert_with(|| "Pembuatan belum selesai saat aplikasi terakhir ditutup".to_string());
                 GroupReplyStatus::Error
               } else if content.trim().is_empty() {
-                error.get_or_insert_with(|| "上次应用退出时未完成生成".to_string());
+                error.get_or_insert_with(|| "Pembuatan belum selesai saat aplikasi terakhir ditutup".to_string());
                 GroupReplyStatus::Error
               } else {
                 GroupReplyStatus::Done
@@ -2533,7 +2604,7 @@ fn migrate_from_value(root: impl std::borrow::Borrow<Value>) -> Result<(Accounts
             .filter(|s| !s.is_empty());
           let status = if status == GroupReplyStatus::WaitingApproval && pending_approval.is_none() {
             dirty = true;
-            error.get_or_insert_with(|| "上次授权请求状态不完整".to_string());
+            error.get_or_insert_with(|| "Status permintaan otorisasi terakhir tidak lengkap".to_string());
             GroupReplyStatus::Error
           } else {
             status
@@ -2801,14 +2872,14 @@ fn migrate_from_value(root: impl std::borrow::Borrow<Value>) -> Result<(Accounts
       ) {
         dirty = true;
         if msg.content.trim().is_empty() {
-          msg.error.get_or_insert_with(|| "上次应用退出时未完成生成".to_string());
+          msg.error.get_or_insert_with(|| "Pembuatan belum selesai saat aplikasi terakhir ditutup".to_string());
           msg.status = GroupReplyStatus::Error;
         } else {
           msg.status = GroupReplyStatus::Done;
         }
       } else if msg.status == GroupReplyStatus::WaitingApproval && msg.pending_approval.is_none() {
         dirty = true;
-        msg.error.get_or_insert_with(|| "上次授权请求状态不完整".to_string());
+        msg.error.get_or_insert_with(|| "Status permintaan otorisasi terakhir tidak lengkap".to_string());
         msg.status = GroupReplyStatus::Error;
       }
     }
@@ -2820,7 +2891,7 @@ fn migrate_from_value(root: impl std::borrow::Borrow<Value>) -> Result<(Accounts
         ) {
           dirty = true;
           if msg.content.trim().is_empty() {
-            msg.error.get_or_insert_with(|| "上次应用退出时未完成生成".to_string());
+            msg.error.get_or_insert_with(|| "Pembuatan belum selesai saat aplikasi terakhir ditutup".to_string());
             msg.status = GroupReplyStatus::Error;
           } else {
             msg.status = GroupReplyStatus::Done;
@@ -2867,6 +2938,37 @@ fn migrate_from_value(root: impl std::borrow::Borrow<Value>) -> Result<(Accounts
     notes.truncate(500);
   }
 
+  let account_keys: HashSet<(ProviderId, String)> = accounts
+    .iter()
+    .map(|a| (a.provider_id.clone(), a.uuid.clone()))
+    .collect();
+  let mut seen_account_group_ids = HashSet::new();
+  let account_groups: Vec<AccountGroupRecord> = root
+    .get("accountGroups")
+    .or_else(|| root.get("account_groups"))
+    .and_then(|v| v.as_array())
+    .map(|arr| {
+      arr
+        .iter()
+        .filter_map(|item| serde_json::from_value::<AccountGroupRecord>(item.clone()).ok())
+        .filter(|g| {
+          !g.id.trim().is_empty()
+            && !g.name.trim().is_empty()
+            && seen_account_group_ids.insert(g.id.clone())
+        })
+        .map(|mut g| {
+          g.name = g.name.trim().chars().take(32).collect();
+          let mut seen_members = HashSet::new();
+          g.members.retain(|m| {
+            account_keys.contains(&(m.provider_id.clone(), m.uuid.clone()))
+              && seen_members.insert((m.provider_id.clone(), m.uuid.clone()))
+          });
+          g
+        })
+        .collect()
+    })
+    .unwrap_or_default();
+
   Ok((
     AccountsStoreFile {
       version: STORE_VERSION,
@@ -2880,6 +2982,8 @@ fn migrate_from_value(root: impl std::borrow::Borrow<Value>) -> Result<(Accounts
       custom_providers,
       prompt_templates,
       notes,
+      notifications: Vec::new(),
+      account_groups,
       settings,
     },
     dirty,
@@ -2892,13 +2996,13 @@ pub fn save_store_atomic(
   secret_key: &crate::secure_storage::SecretKey,
 ) -> Result<(), String> {
   if let Some(parent) = path.parent() {
-    fs::create_dir_all(parent).map_err(|e| format!("创建配置目录失败: {e}"))?;
+    fs::create_dir_all(parent).map_err(|e| format!("Gagal membuat direktori pengaturan: {e}"))?;
   }
   // Secrets are encrypted at rest even in the legacy JSON fallback file.
   let mut at_rest = store.clone();
   crate::secure_storage::encrypt_store_secrets(&mut at_rest, secret_key)?;
   let bytes =
-    serde_json::to_vec_pretty(&at_rest).map_err(|e| format!("序列化配置失败: {e}"))?;
+    serde_json::to_vec_pretty(&at_rest).map_err(|e| format!("Gagal menserialisasi pengaturan: {e}"))?;
   let tmp_name = format!(
     ".accounts.json.tmp.{}",
     Uuid::new_v4().simple()
@@ -2906,29 +3010,29 @@ pub fn save_store_atomic(
   let tmp_path = path.with_file_name(tmp_name);
 
   {
-    let mut file = File::create(&tmp_path).map_err(|e| format!("创建临时配置文件失败: {e}"))?;
+    let mut file = File::create(&tmp_path).map_err(|e| format!("Gagal membuat file pengaturan sementara: {e}"))?;
     file
       .write_all(&bytes)
-      .map_err(|e| format!("写入临时配置文件失败: {e}"))?;
+      .map_err(|e| format!("Gagal menulis file pengaturan sementara: {e}"))?;
     file
       .sync_all()
-      .map_err(|e| format!("同步临时配置文件失败: {e}"))?;
+      .map_err(|e| format!("Gagal menyinkronkan file pengaturan sementara: {e}"))?;
   }
 
   fs::rename(&tmp_path, path).map_err(|e| {
     let _ = fs::remove_file(&tmp_path);
-    format!("原子替换 accounts.json 失败: {e}")
+    format!("Gagal mengganti accounts.json secara atomik: {e}")
   })
 }
 
 fn read_legacy(path: &Path) -> Result<AccountsStoreFile, String> {
-  let bytes = fs::read(path).map_err(|error| format!("读取旧账号文件失败：{error}"))?;
-  let raw: Value = serde_json::from_slice(&bytes).map_err(|error| format!("旧账号文件格式错误：{error}"))?;
+  let bytes = fs::read(path).map_err(|error| format!("Gagal membaca file akun lama: {error}"))?;
+  let raw: Value = serde_json::from_slice(&bytes).map_err(|error| format!("Format file akun lama salah: {error}"))?;
   drop(bytes);
   let version = raw.get("version").map_or(Some(1), Value::as_u64)
-    .ok_or_else(|| "旧账号文件版本无效".to_string())?;
+    .ok_or_else(|| "Versi file akun lama tidak valid".to_string())?;
   if version > u64::from(STORE_VERSION) || !raw.get("accounts").is_some_and(Value::is_array) {
-    return Err("旧账号文件版本或账号列表无效".to_string());
+    return Err("Versi file akun lama atau daftar akun tidak valid".to_string());
   }
   let uses_legacy_keys = |value: &Value| value.as_object().is_some_and(|obj| {
     obj.keys().any(|name| name.contains('_'))
@@ -2959,7 +3063,7 @@ fn validate_legacy_counts(raw: &Value, store: &AccountsStoreFile) -> Result<(), 
       return Ok(&[]);
     };
     records.as_array().filter(|items| items.len() == count).map(Vec::as_slice)
-      .ok_or_else(|| format!("旧数据 {field} 条数校验失败"))
+      .ok_or_else(|| format!("Validasi jumlah {field} pada data lama gagal"))
   }
 
   for (field, alias, count) in [
@@ -2967,6 +3071,7 @@ fn validate_legacy_counts(raw: &Value, store: &AccountsStoreFile) -> Result<(), 
     ("externalAgents", "external_agents", store.external_agents.len()),
     ("customProviders", "custom_providers", store.custom_providers.len()),
     ("notes", "notes", store.notes.len()),
+    ("accountGroups", "account_groups", store.account_groups.len()),
     ("promptTemplates", "prompt_templates", store.prompt_templates.len()),
   ] {
     checked(raw, field, alias, count)?;
@@ -2976,7 +3081,7 @@ fn validate_legacy_counts(raw: &Value, store: &AccountsStoreFile) -> Result<(), 
     let messages = checked(item, "messages", "messages", group.messages.len())?;
     for (entry, message) in messages.iter().zip(&group.messages) {
       if entry.get("task").is_some_and(|task| !task.is_null()) && message.task.is_none() {
-        return Err("旧数据群聊任务校验失败".to_string());
+        return Err("Validasi tugas obrolan grup pada data lama gagal".to_string());
       }
     }
   }
@@ -3017,7 +3122,7 @@ fn finish_load(
   let conflicts = detect_conflicts(&store.accounts);
   if !conflicts.is_empty() {
     store.last_committed = None;
-    *startup_notice = Some("检测到账号 UUID 归属冲突，已停留在管理页等待处理".to_string());
+    *startup_notice = Some("Konflik kepemilikan UUID akun terdeteksi; tetap di halaman pengelolaan menunggu penanganan".to_string());
   }
   LoadedAccountsStore {
     storage,
