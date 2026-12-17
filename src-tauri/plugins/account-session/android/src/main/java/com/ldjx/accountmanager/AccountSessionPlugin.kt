@@ -204,6 +204,22 @@ class UnwrapSecretKeyArgs {
     var wrappedBase64: String = ""
 }
 
+@InvokeArg
+class SlotKeeperAccountArg {
+    var alias: String = ""
+    var providerLabel: String = ""
+    var loggedOut: Boolean = false
+    var quotaDepleted: Boolean = false
+    var cookieExpiresAtMs: Long? = null
+}
+
+@InvokeArg
+class ConfigureSlotKeeperArgs {
+    var enabled: Boolean = false
+    var intervalMins: Int = 60
+    var accounts: Array<SlotKeeperAccountArg> = emptyArray()
+}
+
 /**
  * Android Keystore-backed wrapping for the local secret-storage DEK
  * (MuseAIX security stage 1a). The wrapping key is generated inside the
@@ -338,6 +354,52 @@ class AccountSessionPlugin(private val activity: Activity) : Plugin(activity) {
             invoke.resolve(ret)
         } catch (t: Throwable) {
             invoke.reject(t.message ?: "Android Keystore unwrap failed")
+        }
+    }
+
+    @Command
+    fun configureSlotKeeper(invoke: Invoke) {
+        try {
+            val args = invoke.parseArgs(ConfigureSlotKeeperArgs::class.java)
+            val accounts = org.json.JSONArray()
+            for (acc in args.accounts) {
+                accounts.put(
+                    org.json.JSONObject().apply {
+                        put("alias", acc.alias)
+                        put("providerLabel", acc.providerLabel)
+                        put("loggedOut", acc.loggedOut)
+                        put("quotaDepleted", acc.quotaDepleted)
+                        put("cookieExpiresAtMs", acc.cookieExpiresAtMs ?: org.json.JSONObject.NULL)
+                    },
+                )
+            }
+            SlotKeeper.configure(activity, args.enabled, args.intervalMins, accounts.toString())
+            val status = SlotKeeper.status(activity)
+            invoke.resolve(JSObject().apply {
+                put("enabled", status.optBoolean("enabled"))
+                put("intervalMins", status.optInt("intervalMins", 60))
+                put("lastRunMs", status.opt("lastRunMs") ?: org.json.JSONObject.NULL)
+                put("lastResult", status.opt("lastResult") ?: org.json.JSONObject.NULL)
+                put("nextRunEstimateMs", status.opt("nextRunEstimateMs") ?: org.json.JSONObject.NULL)
+            })
+        } catch (t: Throwable) {
+            invoke.reject(t.message ?: "Failed to configure Slot Keeper")
+        }
+    }
+
+    @Command
+    fun slotKeeperStatus(invoke: Invoke) {
+        try {
+            val status = SlotKeeper.status(activity)
+            invoke.resolve(JSObject().apply {
+                put("enabled", status.optBoolean("enabled"))
+                put("intervalMins", status.optInt("intervalMins", 60))
+                put("lastRunMs", status.opt("lastRunMs") ?: org.json.JSONObject.NULL)
+                put("lastResult", status.opt("lastResult") ?: org.json.JSONObject.NULL)
+                put("nextRunEstimateMs", status.opt("nextRunEstimateMs") ?: org.json.JSONObject.NULL)
+            })
+        } catch (t: Throwable) {
+            invoke.reject(t.message ?: "Failed to read Slot Keeper status")
         }
     }
 

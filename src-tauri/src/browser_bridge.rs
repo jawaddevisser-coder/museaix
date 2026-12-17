@@ -382,13 +382,13 @@ pub fn is_blocked_url_scheme(raw: &str) -> bool {
 
 fn check_sensitive_url(raw: &str) -> Option<&'static str> {
   if !is_http_or_https(raw) {
-    return Some("目标链接不是标准 http/https 协议，已拦截。");
+    return Some("Tautan tujuan bukan protokol http/https standar dan telah diblokir.");
   }
   if url::Url::parse(raw.trim()).is_err() {
-    return Some("目标链接格式无效，已拦截。");
+    return Some("Format tautan tujuan tidak valid dan telah diblokir.");
   }
   if !crate::protocol_client::is_safe_public_url(raw, false) {
-    return Some("目标链接指向本机或内网敏感地址，需人工确认。");
+    return Some("Tautan tujuan mengarah ke alamat lokal atau jaringan internal yang sensitif dan memerlukan konfirmasi manual.");
   }
   let lower_full = raw.trim().to_ascii_lowercase();
   const SENSITIVE_URL_HINTS: &[&str] = &[
@@ -401,7 +401,7 @@ fn check_sensitive_url(raw: &str) -> Option<&'static str> {
     "bank",
   ];
   if SENSITIVE_URL_HINTS.iter().any(|kw| lower_full.contains(kw)) {
-    return Some("目标链接可能涉及支付结算或资金操作，需人工确认。");
+    return Some("Tautan tujuan mungkin melibatkan pembayaran atau operasi dana dan memerlukan konfirmasi manual.");
   }
   None
 }
@@ -419,9 +419,9 @@ pub fn assess_action_risk(action: &BrowserAction, snapshot: &PageSnapshot) -> Ri
           } else {
             &e.tag
           };
-          format!("点击 [{element_id}] {desc}")
+          format!("Klik [{element_id}] {desc}")
         })
-        .unwrap_or_else(|| format!("点击 [{element_id}]"));
+        .unwrap_or_else(|| format!("Klik [{element_id}]"));
       if let Some(el) = target {
         let combined = format!(
           "{} {} {} {}",
@@ -455,7 +455,7 @@ pub fn assess_action_risk(action: &BrowserAction, snapshot: &PageSnapshot) -> Ri
           return RiskAssessment {
             requires_approval: true,
             action_label: label,
-            reason: Some("该点击可能触发提交、支付、删除或对外发送操作，需人工确认。".to_string()),
+            reason: Some("Klik ini mungkin memicu pengiriman, pembayaran, penghapusan, atau pengiriman ke luar dan memerlukan konfirmasi manual.".to_string()),
           };
         }
       }
@@ -472,15 +472,15 @@ pub fn assess_action_risk(action: &BrowserAction, snapshot: &PageSnapshot) -> Ri
     } => {
       let target = snapshot.elements.iter().find(|e| &e.id == element_id);
       let label = format!(
-        "在 [{element_id}] 输入内容{}",
-        if *press_enter { "并回车" } else { "" }
+        "Masukkan teks di [{element_id}]{}",
+        if *press_enter { " lalu tekan Enter" } else { "" }
       );
       if let Some(el) = target {
         if el.is_password || el.is_sensitive {
           return RiskAssessment {
             requires_approval: true,
             action_label: label,
-            reason: Some("目标为密码或敏感信息输入框，需人工确认后再填充。".to_string()),
+            reason: Some("Tujuan adalah kolom kata sandi atau informasi sensitif dan memerlukan konfirmasi manual sebelum diisi.".to_string()),
           };
         }
         if *press_enter {
@@ -489,7 +489,7 @@ pub fn assess_action_risk(action: &BrowserAction, snapshot: &PageSnapshot) -> Ri
             return RiskAssessment {
               requires_approval: true,
               action_label: label,
-              reason: Some("回车提交可能触发敏感表单操作，需人工确认。".to_string()),
+              reason: Some("Menekan Enter untuk mengirim mungkin memicu operasi formulir sensitif dan memerlukan konfirmasi manual.".to_string()),
             };
           }
         }
@@ -502,20 +502,20 @@ pub fn assess_action_risk(action: &BrowserAction, snapshot: &PageSnapshot) -> Ri
     }
     BrowserAction::Select { element_id, value } => RiskAssessment {
       requires_approval: false,
-      action_label: format!("选择 [{element_id}] = {value}"),
+      action_label: format!("Pilih [{element_id}] = {value}"),
       reason: None,
     },
     BrowserAction::Navigate { url } => {
       if let Some(reason) = check_sensitive_url(url) {
         RiskAssessment {
           requires_approval: true,
-          action_label: format!("跳转到 {url}"),
+          action_label: format!("Buka {url}"),
           reason: Some(reason.to_string()),
         }
       } else {
         RiskAssessment {
           requires_approval: false,
-          action_label: format!("跳转到 {url}"),
+          action_label: format!("Buka {url}"),
           reason: None,
         }
       }
@@ -524,64 +524,64 @@ pub fn assess_action_risk(action: &BrowserAction, snapshot: &PageSnapshot) -> Ri
       if let Some(reason) = check_sensitive_url(url) {
         RiskAssessment {
           requires_approval: true,
-          action_label: format!("新开标签页 {url}"),
+          action_label: format!("Buka tab baru {url}"),
           reason: Some(reason.to_string()),
         }
       } else {
         RiskAssessment {
           requires_approval: false,
-          action_label: format!("新开标签页 {url}"),
+          action_label: format!("Buka tab baru {url}"),
           reason: None,
         }
       }
     }
     BrowserAction::SwitchTab { tab_id } => RiskAssessment {
       requires_approval: false,
-      action_label: format!("切换标签页 #{tab_id}"),
+      action_label: format!("Beralih ke tab #{tab_id}"),
       reason: None,
     },
     BrowserAction::Scroll { direction, .. } => RiskAssessment {
       requires_approval: false,
-      action_label: format!("滚动页面 ({direction})"),
+      action_label: format!("Gulir halaman ({direction})"),
       reason: None,
     },
     BrowserAction::Wait { ms } => RiskAssessment {
       requires_approval: false,
-      action_label: format!("等待 {ms}ms"),
+      action_label: format!("Tunggu {ms} ms"),
       reason: None,
     },
     BrowserAction::GoBack => RiskAssessment {
       requires_approval: false,
-      action_label: "返回上一页".to_string(),
+      action_label: "Kembali ke halaman sebelumnya".to_string(),
       reason: None,
     },
     BrowserAction::PressKey { key, modifiers } => RiskAssessment {
       requires_approval: false,
       action_label: if modifiers.is_empty() {
-        format!("按键 {key}")
+        format!("Tekan tombol {key}")
       } else {
-        format!("组合键 {}+{key}", modifiers.join("+"))
+        format!("Kombinasi tombol {}+{key}", modifiers.join("+"))
       },
       reason: None,
     },
     BrowserAction::Observe => RiskAssessment {
       requires_approval: false,
-      action_label: "重新读取页面".to_string(),
+      action_label: "Baca ulang halaman".to_string(),
       reason: None,
     },
     BrowserAction::SaveNote { title, .. } => RiskAssessment {
       requires_approval: true,
-      action_label: format!("写入笔记本「{}」", if title.trim().is_empty() { "未命名笔记" } else { title.trim() }),
-      reason: Some("根据网页内容写入本地笔记本需人工确认，以防间接提示词注入。".to_string()),
+      action_label: format!("Tulis ke notebook “{}”", if title.trim().is_empty() { "Catatan tanpa judul" } else { title.trim() }),
+      reason: Some("Menulis ke notebook lokal berdasarkan konten halaman web memerlukan konfirmasi manual untuk mencegah injeksi prompt tidak langsung.".to_string()),
     },
     BrowserAction::AskUser { .. } => RiskAssessment {
       requires_approval: false,
-      action_label: "请求人工接管".to_string(),
+      action_label: "Minta pengambilalihan manual".to_string(),
       reason: None,
     },
     BrowserAction::Done { .. } => RiskAssessment {
       requires_approval: false,
-      action_label: "任务完成".to_string(),
+      action_label: "Tugas selesai".to_string(),
       reason: None,
     },
   }
@@ -941,7 +941,7 @@ pub fn export_bundled_extension(app_data_dir: &Path) -> Result<PathBuf, String> 
   let root = app_data_dir.join("browser-extension");
   let icons_dir = root.join("icons");
   std::fs::create_dir_all(&icons_dir)
-    .map_err(|e| format!("创建扩展目录失败: {e}"))?;
+    .map_err(|e| format!("Gagal membuat folder ekstensi: {e}"))?;
 
   let text_files: &[(&str, &[u8])] = &[
     ("manifest.json", include_bytes!("../../browser-extension/manifest.json")),
@@ -962,9 +962,9 @@ pub fn export_bundled_extension(app_data_dir: &Path) -> Result<PathBuf, String> 
   for (rel, bytes) in text_files {
     let dest = root.join(rel);
     if let Some(parent) = dest.parent() {
-      std::fs::create_dir_all(parent).map_err(|e| format!("创建扩展子目录失败: {e}"))?;
+      std::fs::create_dir_all(parent).map_err(|e| format!("Gagal membuat subfolder ekstensi: {e}"))?;
     }
-    std::fs::write(&dest, bytes).map_err(|e| format!("写入扩展文件 {rel} 失败: {e}"))?;
+    std::fs::write(&dest, bytes).map_err(|e| format!("Gagal menulis berkas ekstensi {rel}: {e}"))?;
   }
 
   Ok(root)
@@ -1014,17 +1014,17 @@ impl ClientSession {
       if let Ok(mut map) = self.rpc.snapshot_waiters.lock() {
         map.remove(&request_id);
       }
-      return Err("浏览器扩展连接已断开".to_string());
+      return Err("Koneksi ekstensi browser terputus".to_string());
     }
     match tokio::time::timeout(Duration::from_secs(20), rx).await {
-      Ok(Ok(res)) if res.ok => res.snapshot.ok_or_else(|| "扩展未返回页面快照".to_string()),
-      Ok(Ok(res)) => Err(res.error.unwrap_or_else(|| "读取网页内容失败".to_string())),
-      Ok(Err(_)) => Err("读取网页任务被中断".to_string()),
+      Ok(Ok(res)) if res.ok => res.snapshot.ok_or_else(|| "Ekstensi tidak mengembalikan snapshot halaman".to_string()),
+      Ok(Ok(res)) => Err(res.error.unwrap_or_else(|| "Gagal membaca konten halaman web".to_string())),
+      Ok(Err(_)) => Err("Tugas membaca halaman web terputus".to_string()),
       Err(_) => {
         if let Ok(mut map) = self.rpc.snapshot_waiters.lock() {
           map.remove(&request_id);
         }
-        Err("读取网页内容超时".to_string())
+        Err("Waktu baca konten halaman web habis".to_string())
       }
     }
   }
@@ -1052,16 +1052,16 @@ impl ClientSession {
       if let Ok(mut map) = self.rpc.action_waiters.lock() {
         map.remove(&request_id);
       }
-      return Err("浏览器扩展连接已断开".to_string());
+      return Err("Koneksi ekstensi browser terputus".to_string());
     }
     match tokio::time::timeout(Duration::from_secs(30), rx).await {
       Ok(Ok(res)) => Ok(res),
-      Ok(Err(_)) => Err("浏览器动作被中断".to_string()),
+      Ok(Err(_)) => Err("Tindakan browser terputus".to_string()),
       Err(_) => {
         if let Ok(mut map) = self.rpc.action_waiters.lock() {
           map.remove(&request_id);
         }
-        Err("执行浏览器动作超时".to_string())
+        Err("Waktu menjalankan tindakan browser habis".to_string())
       }
     }
   }
@@ -1167,7 +1167,7 @@ impl BrowserBridgeRuntime {
       Ok(l) => l,
       Err(err) => {
         if let Ok(mut err_g) = self.last_error.lock() {
-          *err_g = Some(format!("绑定本地端口 {bind_addr} 失败: {err}"));
+          *err_g = Some(format!("Gagal mengikat port lokal {bind_addr}: {err}"));
         }
         return;
       }
@@ -1198,7 +1198,7 @@ impl BrowserBridgeRuntime {
               }
               Err(err) => {
                 if let Ok(mut err_g) = rt.last_error.lock() {
-                  *err_g = Some(format!("桥接服务接收连接失败: {err}"));
+                  *err_g = Some(format!("Layanan bridge gagal menerima koneksi: {err}"));
                 }
                 break;
               }
@@ -1302,7 +1302,7 @@ impl BrowserBridgeRuntime {
     if !authed {
       let _ = ws_sink
         .send(Message::Text(
-          json!({ "type": "auth_error", "error": "配对密钥无效或已过期" })
+          json!({ "type": "auth_error", "error": "Kunci pasangan tidak valid atau telah kedaluwarsa" })
             .to_string()
             .into(),
         ))
@@ -1325,7 +1325,7 @@ impl BrowserBridgeRuntime {
     if over_limit {
       let _ = ws_sink
         .send(Message::Text(
-          json!({ "type": "auth_error", "error": "并发浏览器扩展连接数已达上限（最多 8 个）" })
+          json!({ "type": "auth_error", "error": "Jumlah koneksi ekstensi browser bersamaan telah mencapai batas (maksimum 8)" })
             .to_string()
             .into(),
         ))
@@ -1522,7 +1522,7 @@ impl BrowserBridgeRuntime {
               .as_deref()
               .map(str::trim)
               .filter(|s| !s.is_empty())
-              .unwrap_or("浏览器伴侣");
+              .unwrap_or("Browser Companion");
             match mgr_t
               .save_bridge_note(
                 &app_t,
@@ -1570,7 +1570,7 @@ impl BrowserBridgeRuntime {
               "type": "note_action_updated",
               "requestId": request_id,
               "ok": false,
-              "error": "该笔记操作正在处理中，请勿重复提交",
+              "error": "Tindakan catatan ini sedang diproses; jangan kirim ulang",
             }));
             continue;
           }
@@ -1587,7 +1587,7 @@ impl BrowserBridgeRuntime {
               "type": "note_action_updated",
               "requestId": request_id,
               "ok": false,
-              "error": "未找到对应的笔记操作记录",
+              "error": "Catatan tindakan catatan yang sesuai tidak ditemukan",
             }));
             continue;
           };
@@ -1636,7 +1636,7 @@ impl BrowserBridgeRuntime {
               "type": "note_action_updated",
               "requestId": request_id,
               "ok": false,
-              "error": "该笔记操作正在处理中，请勿重复提交",
+              "error": "Tindakan catatan ini sedang diproses; jangan kirim ulang",
             }));
             continue;
           }
@@ -1653,7 +1653,7 @@ impl BrowserBridgeRuntime {
               "type": "note_action_updated",
               "requestId": request_id,
               "ok": false,
-              "error": "未找到对应的笔记操作记录",
+              "error": "Catatan tindakan catatan yang sesuai tidak ditemukan",
             }));
             continue;
           };
@@ -1748,7 +1748,7 @@ impl BrowserBridgeRuntime {
               sess.send_json(json!({
                 "type": "task_error",
                 "taskId": task_id,
-                "error": "无效的 AI 服务标识",
+                "error": "ID layanan AI tidak valid",
                 "cancelled": false
               }));
               return;
@@ -1803,7 +1803,7 @@ async fn run_chat_task(
     session.send_json(json!({
       "type": "task_error",
       "taskId": task_id,
-      "error": "无效的账号服务标识",
+      "error": "ID layanan akun tidak valid",
       "cancelled": false
     }));
     return;
@@ -1858,12 +1858,12 @@ async fn run_chat_task(
     .map(|s| {
       let t = s.title.trim();
       if t.is_empty() {
-        "浏览器伴侣".to_string()
+        "Browser Companion".to_string()
       } else {
-        format!("浏览器 · {}", t.chars().take(28).collect::<String>())
+        format!("Browser · {}", t.chars().take(28).collect::<String>())
       }
     })
-    .unwrap_or_else(|| "浏览器伴侣".to_string());
+    .unwrap_or_else(|| "Browser Companion".to_string());
 
   let (final_res, note_actions) = match res {
     Ok(text) => {
@@ -1958,7 +1958,7 @@ async fn run_chat_task(
       session.send_json(json!({
         "type": "task_error",
         "taskId": task_id,
-        "error": if cancelled { "任务已取消".to_string() } else { err },
+        "error": if cancelled { "Tugas dibatalkan".to_string() } else { err },
         "cancelled": cancelled,
       }));
     }
@@ -2003,7 +2003,7 @@ async fn wait_for_user_step_resume(
       session.send_json(json!({
         "type": "task_error",
         "taskId": task_id,
-        "error": "任务已取消",
+        "error": "Tugas dibatalkan",
         "cancelled": true,
       }));
       return false;
@@ -2011,14 +2011,14 @@ async fn wait_for_user_step_resume(
     res = u_rx => res.unwrap_or_default(),
   };
 
-  history_logs.push(format!("步骤{step}: {action_title} ({prompt_message})，用户已确认继续。{note}"));
+  history_logs.push(format!("Langkah {step}: {action_title} ({prompt_message}); pengguna mengonfirmasi untuk melanjutkan.{note}"));
   let snap_res = tokio::select! {
     _ = &mut *cancel_rx => {
       cleanup_task_sync(session, task_id);
       session.send_json(json!({
         "type": "task_error",
         "taskId": task_id,
-        "error": "任务已取消",
+        "error": "Tugas dibatalkan",
         "cancelled": true,
       }));
       return false;
@@ -2033,7 +2033,7 @@ async fn wait_for_user_step_resume(
       *current_snapshot = s;
     }
     Err(err) => {
-      history_logs.push(format!("恢复后重新读取页面失败: {err}"));
+      history_logs.push(format!("Gagal membaca ulang halaman setelah pemulihan: {err}"));
     }
   }
   true
@@ -2084,7 +2084,7 @@ async fn run_universal_react_loop(
       session.send_json(json!({
         "type": "task_error",
         "taskId": task_id,
-        "error": "任务已取消",
+        "error": "Tugas dibatalkan",
         "cancelled": true,
       }));
       return;
@@ -2119,7 +2119,7 @@ async fn run_universal_react_loop(
       session.send_json(json!({
         "type": "task_error",
         "taskId": task_id,
-        "error": "任务已取消",
+        "error": "Tugas dibatalkan",
         "cancelled": true,
       }));
       return;
@@ -2132,9 +2132,9 @@ async fn run_universal_react_loop(
         &session,
         &task_id,
         step,
-        "人工接管",
-        "已切换为人工接管，请在网页完成操作后点击「继续执行」。",
-        "用户主动接管浏览器控制权",
+        "Pengambilalihan manual",
+        "Beralih ke pengambilalihan manual. Selesaikan tindakan di halaman web, lalu klik “Lanjutkan”.",
+        "Pengguna mengambil alih kontrol browser",
         &mut cancel_rx,
         &mut history_logs,
         &mut active_tab_id,
@@ -2188,7 +2188,7 @@ async fn run_universal_react_loop(
           session.send_json(json!({
             "type": "task_error",
             "taskId": task_id,
-            "error": "任务已取消",
+            "error": "Tugas dibatalkan",
             "cancelled": true,
           }));
           return;
@@ -2216,9 +2216,9 @@ async fn run_universal_react_loop(
         &session,
         &task_id,
         step,
-        "人工接管",
-        "已切换为人工接管，请在网页完成操作后点击「继续执行」。",
-        "用户主动接管浏览器控制权",
+        "Pengambilalihan manual",
+        "Beralih ke pengambilalihan manual. Selesaikan tindakan di halaman web, lalu klik “Lanjutkan”.",
+        "Pengguna mengambil alih kontrol browser",
         &mut cancel_rx,
         &mut history_logs,
         &mut active_tab_id,
@@ -2243,7 +2243,7 @@ async fn run_universal_react_loop(
         session.send_json(json!({
           "type": "task_error",
           "taskId": task_id,
-          "error": if cancelled { "任务已取消".to_string() } else { err },
+          "error": if cancelled { "Tugas dibatalkan".to_string() } else { err },
           "cancelled": cancelled,
         }));
         return;
@@ -2273,7 +2273,7 @@ async fn run_universal_react_loop(
         if is_blocked_url_scheme(url) =>
       {
         history_logs.push(format!(
-          "步骤{step}: 目标链接协议不受支持或格式无效 ({url})，已被安全策略硬性拦截。"
+          "Langkah {step}: protokol tautan tujuan tidak didukung atau formatnya tidak valid ({url}) dan diblokir oleh kebijakan keamanan."
         ));
         continue;
       }
@@ -2284,7 +2284,7 @@ async fn run_universal_react_loop(
       session.send_json(json!({
         "type": "task_step",
         "taskId": task_id,
-        "step": { "step": step, "action": "完成", "detail": summary, "thought": thought }
+        "step": { "step": step, "action": "Selesai", "detail": summary, "thought": thought }
       }));
       cleanup_task_sync(&session, &task_id);
       session.send_json(json!({
@@ -2303,7 +2303,7 @@ async fn run_universal_react_loop(
     } = action
     {
       let label = if title.trim().is_empty() {
-        append_to.as_deref().unwrap_or("浏览器摘录")
+        append_to.as_deref().unwrap_or("Cuplikan browser")
       } else {
         title.trim()
       };
@@ -2318,8 +2318,8 @@ async fn run_universal_react_loop(
         "taskId": task_id,
         "approval": {
           "approvalId": approval_id,
-          "actionLabel": format!("写入笔记本「{label}」"),
-          "reason": "根据网页内容写入本地笔记本需人工确认，以防间接提示词注入。",
+          "actionLabel": format!("Tulis ke notebook “{label}”"),
+          "reason": "Menulis ke notebook lokal berdasarkan konten halaman web memerlukan konfirmasi manual untuk mencegah injeksi prompt tidak langsung.",
         }
       }));
       let approved = tokio::select! {
@@ -2337,7 +2337,7 @@ async fn run_universal_react_loop(
         }
       };
       if !approved {
-        history_logs.push(format!("步骤{step}: 用户拒绝了写入笔记本「{label}」"));
+        history_logs.push(format!("Langkah {step}: pengguna menolak penulisan ke notebook “{label}”"));
         continue;
       }
       session.send_json(json!({
@@ -2345,16 +2345,16 @@ async fn run_universal_react_loop(
         "taskId": task_id,
         "step": {
           "step": step,
-          "action": format!("写入笔记本「{label}」"),
+          "action": format!("Tulis ke notebook “{label}”"),
           "detail": "",
           "thought": thought
         }
       }));
       let src_lbl = if current_snapshot.title.trim().is_empty() {
-        "浏览器操控".to_string()
+        "Kontrol browser".to_string()
       } else {
         format!(
-          "浏览器 · {}",
+          "Browser · {}",
           current_snapshot.title.trim().chars().take(28).collect::<String>()
         )
       };
@@ -2374,11 +2374,11 @@ async fn run_universal_react_loop(
       {
         Ok((_nid, saved_title)) => {
           history_logs.push(format!(
-            "步骤{step}: 已保存到笔记本「{saved_title}」"
+            "Langkah {step}: tersimpan ke notebook “{saved_title}”"
           ));
         }
         Err(err) => {
-          history_logs.push(format!("步骤{step}: 写入笔记本失败: {err}"));
+          history_logs.push(format!("Langkah {step}: gagal menulis ke notebook: {err}"));
         }
       }
       continue;
@@ -2389,7 +2389,7 @@ async fn run_universal_react_loop(
         &session,
         &task_id,
         step,
-        "人工接管",
+        "Pengambilalihan manual",
         &message,
         &thought,
         &mut cancel_rx,
@@ -2415,8 +2415,8 @@ async fn run_universal_react_loop(
         &session,
         &task_id,
         step,
-        "人工接管",
-        "已切换为人工接管，请在网页完成操作后点击「继续执行」。",
+        "Pengambilalihan manual",
+        "Beralih ke pengambilalihan manual. Selesaikan tindakan di halaman web, lalu klik “Lanjutkan”.",
         &thought,
         &mut cancel_rx,
         &mut history_logs,
@@ -2449,7 +2449,7 @@ async fn run_universal_react_loop(
         "approval": {
           "approvalId": approval_id,
           "actionLabel": risk.action_label,
-          "reason": risk.reason.as_deref().unwrap_or("高危操作需人工确认"),
+          "reason": risk.reason.as_deref().unwrap_or("Operasi berisiko tinggi memerlukan konfirmasi manual"),
         }
       }));
 
@@ -2472,7 +2472,7 @@ async fn run_universal_react_loop(
         session.send_json(json!({
           "type": "task_error",
           "taskId": task_id,
-          "error": "高危操作已被拒绝或超时终止",
+          "error": "Operasi berisiko tinggi ditolak atau dihentikan karena waktu habis",
           "cancelled": true,
         }));
         return;
@@ -2484,9 +2484,9 @@ async fn run_universal_react_loop(
           &session,
           &task_id,
           step,
-          "人工接管",
-          "已切换为人工接管，请在网页完成操作后点击「继续执行」。",
-          "用户接管替代继续执行",
+          "Pengambilalihan manual",
+        "Beralih ke pengambilalihan manual. Selesaikan tindakan di halaman web, lalu klik “Lanjutkan”.",
+          "Pengguna mengambil alih alih-alih melanjutkan",
           &mut cancel_rx,
           &mut history_logs,
           &mut active_tab_id,
@@ -2507,7 +2507,7 @@ async fn run_universal_react_loop(
       session.send_json(json!({
         "type": "task_error",
         "taskId": task_id,
-        "error": "任务已取消",
+        "error": "Tugas dibatalkan",
         "cancelled": true,
       }));
       return;
@@ -2530,7 +2530,7 @@ async fn run_universal_react_loop(
         session.send_json(json!({
           "type": "task_error",
           "taskId": task_id,
-          "error": "任务已取消",
+          "error": "Tugas dibatalkan",
           "cancelled": true,
         }));
         return;
@@ -2548,16 +2548,16 @@ async fn run_universal_react_loop(
         }
         if act_res.ok {
           history_logs.push(format!(
-            "步骤{step}: {} -> 成功 ({})",
+            "Langkah {step}: {} -> berhasil ({})",
             risk.action_label, act_res.detail
           ));
         } else {
-          let err_msg = act_res.error.unwrap_or_else(|| "执行失败".to_string());
-          history_logs.push(format!("步骤{step}: {} -> 失败: {err_msg}", risk.action_label));
+          let err_msg = act_res.error.unwrap_or_else(|| "Eksekusi gagal".to_string());
+          history_logs.push(format!("Langkah {step}: {} -> gagal: {err_msg}", risk.action_label));
         }
       }
       Err(err) => {
-        history_logs.push(format!("步骤{step}: {} -> 错误: {err}", risk.action_label));
+        history_logs.push(format!("Langkah {step}: {} -> kesalahan: {err}", risk.action_label));
       }
     }
   }
@@ -2566,7 +2566,7 @@ async fn run_universal_react_loop(
   session.send_json(json!({
     "type": "task_done",
     "taskId": task_id,
-    "text": format!("已达到最大步数上限 ({max_steps} 步)。已完成记录：\n{}", history_logs.join("\n")),
+    "text": format!("Batas langkah maksimum tercapai ({max_steps} langkah). Catatan yang selesai:\n{}", history_logs.join("\n")),
   }));
 }
 

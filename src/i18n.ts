@@ -391,6 +391,12 @@ const BACKEND_EXACT_EN: Readonly<Record<string, string>> = {
   "读取账号 Cookie 超时": "Timed out while reading account cookies",
   "请至少开启「系统弹窗通知」或「提示音」中的一项": "Enable at least one of Desktop Popup Notification or Sound Alert",
   "拉取订阅超时，请检查网络连接或代理设置": "Subscription fetch timed out. Check your network connection or proxy settings.",
+  "仅账号管理页可以管理账号分组": "Only Account Manager can manage account groups",
+  "账号分组名称不能为空": "Account group name cannot be empty",
+  "账号分组名称不能超过 32 个字": "Account group name cannot exceed 32 characters",
+  "已存在同名账号分组": "An account group with this name already exists",
+  "账号分组数量已达上限": "Account group limit reached",
+  "未找到对应的账号分组": "Account group not found",
 };
 
 const BACKEND_PATTERN_RULES: ReadonlyArray<readonly [RegExp, (...args: string[]) => string]> = [
@@ -506,6 +512,10 @@ const BACKEND_PATTERN_RULES: ReadonlyArray<readonly [RegExp, (...args: string[])
   [/^读取缓存媒体失败[:：]\s*(.*)$/, (_, err) => `Failed to read cached media: ${tBackend(err)}`],
   [/^保存文件失败[:：]\s*(.*)$/, (_, err) => `Failed to save file: ${tBackend(err)}`],
   [/^指挥派单\s*·\s*R(\d+)$/, (_, r) => `Commander Dispatch · R${r}`],
+  [/^指挥汇总\s*·\s*R(\d+)$/, (_, r) => `Commander Summary · R${r}`],
+  [/^重新汇总\s*·\s*R(\d+)$/, (_, r) => `Re-summarize · R${r}`],
+  [/^A2A 接力\s*#(\d+)$/, (_, n) => `A2A Relay #${n}`],
+  [/^A2A 接力第\s*(\d+)\s*跳$/, (_, n) => `A2A Relay hop ${n}`],
   [/^已将\s*(\d+)\s*个账号切换为原生轻量模式$/, (_, n) => `Switched ${n} accounts to native lightweight mode`],
   [/^已将\s*(\d+)\s*个账号切回网页端模式$/, (_, n) => `Switched ${n} accounts back to web view mode`],
 ];
@@ -623,6 +633,10 @@ const BACKEND_PATTERN_RULES_ID: ReadonlyArray<readonly [RegExp, (...args: string
   [/^读取缓存媒体失败[:：]\s*(.*)$/, (_, err) => `Gagal membaca media cache: ${tBackend(err)}`],
   [/^保存文件失败[:：]\s*(.*)$/, (_, err) => `Gagal menyimpan file: ${tBackend(err)}`],
   [/^指挥派单\s*·\s*R(\d+)$/, (_, r) => `Dispatch Komandan · R${r}`],
+  [/^指挥汇总\s*·\s*R(\d+)$/, (_, r) => `Ringkasan Komandan · R${r}`],
+  [/^重新汇总\s*·\s*R(\d+)$/, (_, r) => `Ringkas Ulang · R${r}`],
+  [/^A2A 接力\s*#(\d+)$/, (_, n) => `Estafet A2A #${n}`],
+  [/^A2A 接力第\s*(\d+)\s*跳$/, (_, n) => `Estafet A2A lompatan ${n}`],
   [/^已将\s*(\d+)\s*个账号切换为原生轻量模式$/, (_, n) => `${n} akun dialihkan ke mode ringan native`],
   [/^已将\s*(\d+)\s*个账号切回网页端模式$/, (_, n) => `${n} akun dialihkan kembali ke mode tampilan web`],
 ];

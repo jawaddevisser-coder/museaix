@@ -151,7 +151,7 @@ pub fn parse_quota_summary(
     .and_then(|v| v.as_str())
     .map(str::trim)
     .filter(|s| !s.is_empty())
-    .unwrap_or("小豆额度")
+    .unwrap_or("Kuota Xiaodou")
     .to_string();
 
   let remaining_raw = data
@@ -209,7 +209,11 @@ pub fn parse_quota_summary(
     .and_then(|v| v.as_str())
     .map(str::trim)
     .filter(|s| !s.is_empty())
-    .map(|s| format!("{s}额度"));
+    .map(|s| match s {
+      "赠送" => "Kuota bonus".to_string(),
+      "套餐" => "Kuota paket".to_string(),
+      _ => format!("Kuota {s}"),
+    });
   let extra_total_str = extra_item
     .and_then(|i| i.get("total_amount"))
     .and_then(|v| v.as_str())
@@ -240,7 +244,7 @@ pub fn parse_quota_summary(
   let end_date = first_window_end_ms(data.get("window_limit_section"))
     .or_else(|| first_window_end_ms(data.get("incentive_quota_section")))
     .and_then(format_unix_ms_date)
-    .map(|d| format!("有效期至 {d}"));
+    .map(|d| format!("Berlaku hingga {d}"));
 
   let total_sum: u64 = usage_arr
     .map(|arr| {
@@ -268,23 +272,23 @@ pub fn parse_quota_summary(
   };
 
   let quota_text = if exhausted {
-    Some("已限额".to_string())
+    Some("Mencapai batas".to_string())
   } else if let Some(ref rem) = remaining_raw {
-    Some(format!("剩余 {rem}"))
+    Some(format!("Tersisa {rem}"))
   } else {
-    computed_pct.map(|p| format!("已用 {p}%"))
+    computed_pct.map(|p| format!("Terpakai {p}%"))
   };
 
   let plan_value = match (primary_used_str, primary_total_str) {
-    (Some(u), Some(t)) => format!("已用 {u} / {t}"),
+    (Some(u), Some(t)) => format!("Terpakai {u} / {t}"),
     _ => remaining_raw
       .as_ref()
-      .map(|r| format!("剩余 {r}"))
-      .unwrap_or_else(|| "正常".to_string()),
+      .map(|r| format!("Tersisa {r}"))
+      .unwrap_or_else(|| "Normal".to_string()),
   };
 
   let extra_value = match (extra_used_str, extra_total_str) {
-    (Some(u), Some(t)) => Some(format!("已用 {u} / {t}")),
+    (Some(u), Some(t)) => Some(format!("Terpakai {u} / {t}")),
     _ => None,
   };
 
@@ -331,7 +335,7 @@ pub async fn fetch_account_status(
   cookie_header: &str,
 ) -> ProtocolOutcome<XiaodouAccountStatus> {
   if extract_xiaodou_session(cookie_header).is_none() {
-    return ProtocolOutcome::NeedsAuth("缺少小豆（豆包）登录 Cookie".to_string());
+    return ProtocolOutcome::NeedsAuth("Cookie masuk Xiaodou (Doubao) tidak ada".to_string());
   }
   let client = match build_protocol_http_client(proxy_url, 15) {
     Ok(c) => c,
@@ -346,15 +350,15 @@ pub async fn fetch_account_status(
     .await
   {
     Ok(r) => r,
-    Err(e) => return ProtocolOutcome::FallbackWebView(format!("小豆身份校验请求失败: {e}")),
+    Err(e) => return ProtocolOutcome::FallbackWebView(format!("Permintaan verifikasi identitas Xiaodou gagal: {e}")),
   };
   let status = resp.status().as_u16();
   if status == 401 || status == 403 {
-    return ProtocolOutcome::NeedsAuth(format!("小豆登录态已失效 (HTTP {status})"));
+    return ProtocolOutcome::NeedsAuth(format!("Sesi Xiaodou kedaluwarsa (HTTP {status})"));
   }
   let info_val: Value = match resp.json().await {
     Ok(v) => v,
-    Err(e) => return ProtocolOutcome::FallbackWebView(format!("解析小豆账户信息失败: {e}")),
+    Err(e) => return ProtocolOutcome::FallbackWebView(format!("Gagal mengurai info akun Xiaodou: {e}")),
   };
 
   let msg = info_val
@@ -369,7 +373,7 @@ pub async fn fetch_account_status(
     .unwrap_or("")
     .to_string();
   if !msg.eq_ignore_ascii_case("success") || user_id.is_empty() {
-    return ProtocolOutcome::NeedsAuth("小豆登录态已失效，请重新登录或导入 Cookie".to_string());
+    return ProtocolOutcome::NeedsAuth("Sesi Xiaodou kedaluwarsa. Masuk lagi atau impor cookie.".to_string());
   }
 
   let name = data
@@ -411,7 +415,7 @@ pub async fn fetch_account_status(
       if let Ok(q_val) = q_resp.json::<Value>().await {
         let code = q_val.get("code").and_then(|v| v.as_i64()).unwrap_or(-1);
         if code == 710012001 {
-          return ProtocolOutcome::NeedsAuth("小豆会话已失效 (710012001)".to_string());
+          return ProtocolOutcome::NeedsAuth("Sesi Xiaodou kedaluwarsa (710012001)".to_string());
         }
         if code == 0 {
           let (qt, qp, qd) = parse_quota_summary(&q_val);
@@ -470,15 +474,15 @@ async fn pull_recent_conv(
     .await
   {
     Ok(r) => r,
-    Err(e) => return ProtocolOutcome::FallbackWebView(format!("拉取小豆会话失败: {e}")),
+    Err(e) => return ProtocolOutcome::FallbackWebView(format!("Gagal mengambil percakapan Xiaodou: {e}")),
   };
   let status = resp.status().as_u16();
   if status == 401 || status == 403 {
-    return ProtocolOutcome::NeedsAuth(format!("小豆会话已失效 (HTTP {status})"));
+    return ProtocolOutcome::NeedsAuth(format!("Sesi Xiaodou kedaluwarsa (HTTP {status})"));
   }
   let val: Value = match resp.json().await {
     Ok(v) => v,
-    Err(e) => return ProtocolOutcome::FallbackWebView(format!("解析小豆会话响应失败: {e}")),
+    Err(e) => return ProtocolOutcome::FallbackWebView(format!("Gagal mengurai respons percakapan Xiaodou: {e}")),
   };
 
   let status_code = val
@@ -487,15 +491,15 @@ async fn pull_recent_conv(
     .and_then(|v| v.as_i64())
     .unwrap_or(0);
   if status_code == 710012001 || status_code == 710012002 {
-    return ProtocolOutcome::NeedsAuth(format!("小豆登录态已失效 ({status_code})"));
+    return ProtocolOutcome::NeedsAuth(format!("Sesi Xiaodou kedaluwarsa ({status_code})"));
   }
   if status_code != 0 {
     let msg = val
       .get("status_message")
       .or_else(|| val.get("message"))
       .and_then(|v| v.as_str())
-      .unwrap_or("拉取会话失败");
-    return ProtocolOutcome::FallbackWebView(format!("小豆会话接口异常 ({status_code}): {msg}"));
+      .unwrap_or("Gagal mengambil percakapan");
+    return ProtocolOutcome::FallbackWebView(format!("API percakapan Xiaodou tidak normal ({status_code}): {msg}"));
   }
 
   let messages = val
@@ -972,7 +976,7 @@ impl XiaodouSseAccumulator {
         .and_then(|v| v.as_str())
         .map(str::trim)
         .filter(|s| !s.is_empty())
-        .unwrap_or("小豆流式回复失败")
+        .unwrap_or("Balasan streaming Xiaodou gagal")
         .to_string();
       self.error_msg = Some(msg);
       self.finished = true;
@@ -1146,7 +1150,7 @@ pub async fn send_and_stream_reply(
   checkpoint: Option<crate::protocol_client::SubmissionCheckpoint<'_, bool>>,
 ) -> ProtocolOutcome<ProtocolReply> {
   if extract_xiaodou_session(cookie_header).is_none() {
-    return ProtocolOutcome::NeedsAuth("缺少小豆（豆包）登录 Cookie".to_string());
+    return ProtocolOutcome::NeedsAuth("Cookie masuk Xiaodou (Doubao) tidak ada".to_string());
   }
   let client = match build_protocol_http_client(proxy_url, 120) {
     Ok(c) => c,
@@ -1158,7 +1162,7 @@ pub async fn send_and_stream_reply(
     ProtocolOutcome::NeedsAuth(msg) => return ProtocolOutcome::NeedsAuth(msg),
     ProtocolOutcome::FallbackWebView(err) => return ProtocolOutcome::FallbackWebView(err),
     ProtocolOutcome::NeedsApproval { .. } => {
-      return ProtocolOutcome::FallbackWebView("意外的审批状态".to_string());
+      return ProtocolOutcome::FallbackWebView("Status persetujuan tidak terduga".to_string());
     }
   };
 
@@ -1238,7 +1242,7 @@ pub async fn send_and_stream_reply(
     .await
   {
     Ok(r) => r,
-    Err(e) => return ProtocolOutcome::FallbackWebView(format!("发送小豆消息失败: {e}")),
+    Err(e) => return ProtocolOutcome::FallbackWebView(format!("Gagal mengirim pesan Xiaodou: {e}")),
   };
 
   let status = resp.status().as_u16();
@@ -1250,15 +1254,15 @@ pub async fn send_and_stream_reply(
     }
   }
   if status == 401 || status == 403 {
-    return ProtocolOutcome::NeedsAuth(format!("小豆登录已过期 (HTTP {status})"));
+    return ProtocolOutcome::NeedsAuth(format!("Sesi Xiaodou kedaluwarsa (HTTP {status})"));
   }
   if status >= 400 {
     let err_body = resp.text().await.unwrap_or_default();
     if err_body.contains("710012001") {
-      return ProtocolOutcome::NeedsAuth("小豆登录态已失效 (710012001)".to_string());
+      return ProtocolOutcome::NeedsAuth("Sesi Xiaodou kedaluwarsa (710012001)".to_string());
     }
     return ProtocolOutcome::FallbackWebView(format!(
-      "小豆对话请求异常 (HTTP {status}): {}",
+      "Permintaan obrolan Xiaodou tidak normal (HTTP {status}): {}",
       err_body.chars().take(180).collect::<String>()
     ));
   }
@@ -1319,7 +1323,7 @@ pub async fn send_and_stream_reply(
       Ok(None) => break,
       Err(e) => {
         if acc.combined_text().is_empty() {
-          return ProtocolOutcome::FallbackWebView(format!("读取小豆流式响应失败: {e}"));
+          return ProtocolOutcome::FallbackWebView(format!("Gagal membaca respons streaming Xiaodou: {e}"));
         }
         break;
       }
@@ -1335,7 +1339,7 @@ pub async fn send_and_stream_reply(
 
   if let Some(code) = acc.error_code {
     if code == 710012001 || code == 710012002 {
-      return ProtocolOutcome::NeedsAuth(format!("小豆登录态已失效 ({code})"));
+      return ProtocolOutcome::NeedsAuth(format!("Sesi Xiaodou kedaluwarsa ({code})"));
     }
   }
   if let Some(ref err_msg) = acc.error_msg {
@@ -1374,7 +1378,7 @@ pub async fn send_and_stream_reply(
   }
 
   if final_text.is_empty() && collected_media.is_empty() {
-    return ProtocolOutcome::FallbackWebView("小豆未返回有效文本内容".to_string());
+    return ProtocolOutcome::FallbackWebView("Xiaodou tidak mengembalikan konten teks valid".to_string());
   }
 
   let final_conv_id = acc
@@ -1428,12 +1432,12 @@ fn build_qr_http_client(proxy_url: Option<&url::Url>) -> Result<reqwest::Client,
   if let Some(upstream) = proxy_url {
     let effective = crate::proxy_bridge::resolve_local_http_proxy(upstream)?;
     let proxy = reqwest::Proxy::all(effective.as_str())
-      .map_err(|e| format!("构造扫码代理失败: {e}"))?;
+      .map_err(|e| format!("Gagal membuat proxy pindai kode QR: {e}"))?;
     builder = builder.proxy(proxy);
   }
   builder
     .build()
-    .map_err(|e| format!("初始化扫码客户端失败: {e}"))
+    .map_err(|e| format!("Gagal menginisialisasi klien pindai kode QR: {e}"))
 }
 
 fn is_allowed_passport_host(host: &str) -> bool {
@@ -1606,12 +1610,12 @@ pub async fn create_qr_login(proxy_url: Option<&url::Url>) -> Result<XiaodouQrSe
     {
       Ok(r) => r,
       Err(e) => {
-        last_err = format!("请求小豆二维码失败: {e}");
+        last_err = format!("Permintaan kode QR Xiaodou gagal: {e}");
         continue;
       }
     };
     let Ok(val) = resp.json::<Value>().await else {
-      last_err = "解析小豆二维码响应失败".to_string();
+      last_err = "Gagal mengurai respons kode QR Xiaodou".to_string();
       continue;
     };
     let data = val.get("data").unwrap_or(&Value::Null);
@@ -1638,11 +1642,11 @@ pub async fn create_qr_login(proxy_url: Option<&url::Url>) -> Result<XiaodouQrSe
     let desc = data
       .get("description")
       .and_then(|v| v.as_str())
-      .unwrap_or("获取二维码失败");
+      .unwrap_or("Gagal mengambil kode QR");
     last_err = format!("{desc} ({err_code})");
   }
   Err(if last_err.is_empty() {
-    "获取小豆登录二维码失败".to_string()
+    "Gagal mengambil kode QR masuk Xiaodou".to_string()
   } else {
     last_err
   })
@@ -1719,7 +1723,7 @@ pub async fn poll_qr_login(proxy_url: Option<&url::Url>, token: &str) -> Xiaodou
     .await
   {
     Ok(r) => r,
-    Err(e) => return XiaodouQrPollOutcome::Error(format!("轮询扫码状态失败: {e}")),
+    Err(e) => return XiaodouQrPollOutcome::Error(format!("Gagal memeriksa status pindai kode QR: {e}")),
   };
 
   let mut cookie_map = BTreeMap::<(String, String), ImportedCookieSpec>::new();
@@ -1727,7 +1731,7 @@ pub async fn poll_qr_login(proxy_url: Option<&url::Url>, token: &str) -> Xiaodou
 
   let val: Value = match resp.json().await {
     Ok(v) => v,
-    Err(e) => return XiaodouQrPollOutcome::Error(format!("解析扫码状态失败: {e}")),
+    Err(e) => return XiaodouQrPollOutcome::Error(format!("Gagal mengurai status pindai kode QR: {e}")),
   };
   let data = val.get("data").unwrap_or(&Value::Null);
   let err_code = data.get("error_code").and_then(|v| v.as_i64()).unwrap_or(0);
@@ -1735,7 +1739,7 @@ pub async fn poll_qr_login(proxy_url: Option<&url::Url>, token: &str) -> Xiaodou
     let desc = data
       .get("description")
       .and_then(|v| v.as_str())
-      .unwrap_or("扫码验证失败");
+      .unwrap_or("Verifikasi pindai kode QR gagal");
     return XiaodouQrPollOutcome::Error(format!("{desc} ({err_code})"));
   }
 
@@ -1890,7 +1894,7 @@ pub fn normalize_sms_mobile(raw: &str) -> Result<String, String> {
     .collect();
   if let Some(rest) = cleaned.strip_prefix('+') {
     if !(6..=18).contains(&rest.len()) || !rest.bytes().all(|b| b.is_ascii_digit()) {
-      return Err("请输入有效的手机号（11 位大陆手机号或带 +区号）".to_string());
+      return Err("Masukkan nomor ponsel valid (11 digit nomor Tiongkok daratan atau dengan kode negara +)".to_string());
     }
     if let Some(cn) = rest.strip_prefix("86") {
       if cn.len() == 11 {
@@ -1902,7 +1906,7 @@ pub fn normalize_sms_mobile(raw: &str) -> Result<String, String> {
   if cleaned.len() == 11 && cleaned.starts_with('1') && cleaned.bytes().all(|b| b.is_ascii_digit()) {
     return Ok(format!("+86 {cleaned}"));
   }
-  Err("请输入有效的手机号（11 位大陆手机号或带 +区号）".to_string())
+  Err("Masukkan nomor ponsel valid (11 digit nomor Tiongkok daratan atau dengan kode negara +)".to_string())
 }
 
 fn format_passport_sms_error(data: &Value, raw_text: &str, fallback: &str) -> String {
@@ -1916,18 +1920,18 @@ fn format_passport_sms_error(data: &Value, raw_text: &str, fallback: &str) -> St
     || !captcha.is_empty()
     || raw_text.contains("verify_decision")
   {
-    return "触发了豆包安全校验（风控/图形滑块验证），请切换到「扫码登录」或「Cookie 导入」完成登录"
+    return "Verifikasi keamanan Doubao terpicu (kontrol risiko/verifikasi geser gambar). Beralih ke “masuk dengan kode QR” atau “impor cookie” untuk menyelesaikan masuk"
       .to_string();
   }
   if err_code == 2156 {
-    return "豆包短信登录触发零信任安全环境校验 (2156)，请使用「手机号 + 验证码登录」官方安全窗口完成登录"
+    return "Masuk SMS Doubao memicu verifikasi lingkungan keamanan zero-trust (2156). Gunakan jendela keamanan resmi “masuk dengan nomor ponsel + kode verifikasi” untuk menyelesaikan masuk"
       .to_string();
   }
   if err_code == 2191 {
-    return "当前账号需通过「扫码登录」完成安全验证，请切换到扫码或 Cookie 导入".to_string();
+    return "Akun ini harus menyelesaikan verifikasi keamanan melalui “masuk dengan kode QR”. Beralih ke pindai kode QR atau impor cookie".to_string();
   }
   if err_code == 1454 {
-    return "该手机号关联了多个豆包/子账号，暂不支持直接短信选号，请使用「扫码登录」或「Cookie 导入」"
+    return "Nomor ponsel ini terkait dengan beberapa akun Doubao/sub-akun. Pemilihan akun langsung lewat SMS belum didukung; gunakan “masuk dengan kode QR” atau “impor cookie”"
       .to_string();
   }
   let desc = data
@@ -1989,16 +1993,16 @@ pub async fn send_sms_code(
     .body(body)
     .send()
     .await
-    .map_err(|e| format!("发送验证码请求失败: {e}"))?;
+    .map_err(|e| format!("Permintaan pengiriman kode verifikasi gagal: {e}"))?;
 
   collect_set_cookies(resp.headers(), ".doubao.com", &mut cookie_map);
 
   let raw_text = resp
     .text()
     .await
-    .map_err(|e| format!("读取验证码响应失败: {e}"))?;
+    .map_err(|e| format!("Gagal membaca respons kode verifikasi: {e}"))?;
   let val: Value =
-    serde_json::from_str(&raw_text).map_err(|e| format!("解析验证码响应失败: {e}"))?;
+    serde_json::from_str(&raw_text).map_err(|e| format!("Gagal mengurai respons kode verifikasi: {e}"))?;
   let data = val.get("data").unwrap_or(&Value::Null);
   let msg = val.get("message").and_then(|v| v.as_str()).unwrap_or("");
   let err_code = data.get("error_code").and_then(|v| v.as_i64()).unwrap_or(-1);
@@ -2013,7 +2017,7 @@ pub async fn send_sms_code(
       session_cookies: cookie_map.into_values().collect(),
     });
   }
-  Err(format_passport_sms_error(data, &raw_text, "发送验证码失败"))
+  Err(format_passport_sms_error(data, &raw_text, "Gagal mengirim kode verifikasi"))
 }
 
 pub async fn verify_sms_login(
@@ -2025,7 +2029,7 @@ pub async fn verify_sms_login(
   let mobile = normalize_sms_mobile(raw_mobile)?;
   let code: String = raw_code.trim().chars().filter(|c| !c.is_whitespace()).collect();
   if !(4..=8).contains(&code.len()) || !code.bytes().all(|b| b.is_ascii_digit()) {
-    return Err("请输入 4-8 位短信验证码".to_string());
+    return Err("Masukkan kode verifikasi SMS 4–8 digit".to_string());
   }
 
   let client = build_qr_http_client(proxy_url)?;
@@ -2072,22 +2076,22 @@ pub async fn verify_sms_login(
     .body(body)
     .send()
     .await
-    .map_err(|e| format!("验证码登录请求失败: {e}"))?;
+    .map_err(|e| format!("Permintaan masuk dengan kode verifikasi gagal: {e}"))?;
 
   collect_set_cookies(resp.headers(), ".doubao.com", &mut cookie_map);
 
   let raw_text = resp
     .text()
     .await
-    .map_err(|e| format!("读取短信登录响应失败: {e}"))?;
+    .map_err(|e| format!("Gagal membaca respons masuk SMS: {e}"))?;
   let val: Value =
-    serde_json::from_str(&raw_text).map_err(|e| format!("解析短信登录响应失败: {e}"))?;
+    serde_json::from_str(&raw_text).map_err(|e| format!("Gagal mengurai respons masuk SMS: {e}"))?;
   let data = val.get("data").unwrap_or(&Value::Null);
   let msg = val.get("message").and_then(|v| v.as_str()).unwrap_or("");
   let err_code = data.get("error_code").and_then(|v| v.as_i64()).unwrap_or(-1);
 
   if !(msg.eq_ignore_ascii_case("success") || err_code == 0) {
-    return Err(format_passport_sms_error(data, &raw_text, "短信验证码登录失败"));
+    return Err(format_passport_sms_error(data, &raw_text, "Masuk dengan kode verifikasi SMS gagal"));
   }
 
   let redir = data.get("redirect_url").and_then(|v| v.as_str());
@@ -2095,7 +2099,7 @@ pub async fn verify_sms_login(
 
   let hdr = cookie_map_to_header(&cookie_map);
   if extract_xiaodou_session(&hdr).is_none() {
-    return Err("短信验证通过，但未获取到小豆会话 Cookie，请尝试扫码或 Cookie 导入".to_string());
+    return Err("Verifikasi SMS berhasil, tetapi cookie sesi Xiaodou tidak diperoleh. Coba pindai kode QR atau impor cookie".to_string());
   }
 
   Ok(XiaodouSmsLoginResult {
@@ -2144,15 +2148,15 @@ mod tests {
       }
     });
     let (qt, qp, detail) = parse_quota_summary(&sample);
-    assert_eq!(qt.as_deref(), Some("剩余 12,000"));
+    assert_eq!(qt.as_deref(), Some("Tersisa 12,000"));
     assert_eq!(qp, Some(15));
     let d = detail.unwrap();
     assert_eq!(d.plan_label, "免费体验");
-    assert_eq!(d.plan_value, "已用 1,800 / 7,200");
+    assert_eq!(d.plan_value, "Terpakai 1,800 / 7,200");
     assert_eq!(d.plan_used_percent, Some(25));
-    assert_eq!(d.extra_label.as_deref(), Some("赠送额度"));
-    assert_eq!(d.extra_value.as_deref(), Some("已用 0 / 4,800"));
-    assert!(d.plan_subtext.as_deref().unwrap_or("").starts_with("有效期至 "));
+    assert_eq!(d.extra_label.as_deref(), Some("Kuota bonus"));
+    assert_eq!(d.extra_value.as_deref(), Some("Terpakai 0 / 4,800"));
+    assert!(d.plan_subtext.as_deref().unwrap_or("").starts_with("Berlaku hingga "));
   }
 
   #[test]
@@ -2165,7 +2169,7 @@ mod tests {
       }
     });
     let (qt, qp, _) = parse_quota_summary(&sample);
-    assert_eq!(qt.as_deref(), Some("已限额"));
+    assert_eq!(qt.as_deref(), Some("Mencapai batas"));
     assert_eq!(qp, Some(100));
   }
 
@@ -2422,11 +2426,11 @@ mod tests {
     assert!(normalize_sms_mobile("12345").is_err());
 
     let risk = json!({ "error_code": 1104, "captcha": "slide" });
-    assert!(format_passport_sms_error(&risk, "", "err").contains("扫码登录"));
-    assert!(format_passport_sms_error(&json!({ "error_code": 4038 }), "", "err").contains("扫码登录"));
+    assert!(format_passport_sms_error(&risk, "", "err").contains("masuk dengan kode QR"));
+    assert!(format_passport_sms_error(&json!({ "error_code": 4038 }), "", "err").contains("masuk dengan kode QR"));
     assert!(format_passport_sms_error(&json!({ "error_code": 2156 }), "", "err").contains("2156"));
-    assert!(format_passport_sms_error(&json!({ "error_code": 2191 }), "", "err").contains("扫码登录"));
-    assert!(format_passport_sms_error(&json!({ "error_code": 1454 }), "", "err").contains("多个"));
+    assert!(format_passport_sms_error(&json!({ "error_code": 2191 }), "", "err").contains("masuk dengan kode QR"));
+    assert!(format_passport_sms_error(&json!({ "error_code": 1454 }), "", "err").contains("beberapa akun"));
 
     let q = base_passport_web_query();
     let mut b = BTreeMap::new();

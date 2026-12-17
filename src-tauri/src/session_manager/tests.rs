@@ -64,6 +64,8 @@
       custom_providers: Vec::new(),
       prompt_templates: Vec::new(),
       notes: Vec::new(),
+      notifications: Vec::new(),
+      account_groups: Vec::new(),
       settings: AppSettings::default(),
     };
     save_seed_store(&store_path, &initial);
@@ -159,6 +161,8 @@
       custom_providers: Vec::new(),
       prompt_templates: Vec::new(),
       notes: Vec::new(),
+      notifications: Vec::new(),
+      account_groups: Vec::new(),
       settings: AppSettings::default(),
     };
     save_seed_store(&store_path, &initial);
@@ -443,6 +447,8 @@
       custom_providers: Vec::new(),
       prompt_templates: Vec::new(),
       notes: Vec::new(),
+      notifications: Vec::new(),
+      account_groups: Vec::new(),
       settings: AppSettings::default(),
     };
     save_seed_store(&store_path, &initial);
@@ -1095,6 +1101,8 @@
       custom_providers: Vec::new(),
       prompt_templates: Vec::new(),
       notes: Vec::new(),
+      notifications: Vec::new(),
+      account_groups: Vec::new(),
       settings: AppSettings::default(),
     };
     save_seed_store(&store_path, &initial);
@@ -1236,6 +1244,8 @@
       custom_providers: Vec::new(),
       prompt_templates: Vec::new(),
       notes: Vec::new(),
+      notifications: Vec::new(),
+      account_groups: Vec::new(),
       settings: AppSettings::default(),
     };
     save_seed_store(&store_path, &initial);
@@ -1446,6 +1456,8 @@
       custom_providers: Vec::new(),
       prompt_templates: Vec::new(),
       notes: Vec::new(),
+      notifications: Vec::new(),
+      account_groups: Vec::new(),
       settings: AppSettings::default(),
     };
     save_seed_store(&store_path, &initial);
@@ -2099,6 +2111,8 @@
       custom_providers: Vec::new(),
       prompt_templates: Vec::new(),
       notes: Vec::new(),
+      notifications: Vec::new(),
+      account_groups: Vec::new(),
       settings: AppSettings::default(),
     };
     save_seed_store(&store_path, &initial);

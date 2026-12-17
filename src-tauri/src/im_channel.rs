@@ -51,7 +51,7 @@ pub fn validate_wechat_base_url(raw: &str) -> Result<String, String> {
     trimmed
   };
   if !crate::protocol_client::is_safe_public_url(candidate, true) {
-    return Err("微信 iLink 服务地址必须为公开可访问的 HTTPS 地址".to_string());
+    return Err("Alamat layanan WeChat iLink harus berupa alamat HTTPS yang dapat diakses publik".to_string());
   }
   Ok(candidate.to_string())
 }
@@ -98,13 +98,13 @@ fn render_qr_svg_data_url(content: &str) -> Result<String, String> {
     if trimmed.len() <= 512 * 1024 {
       return Ok(trimmed.to_string());
     }
-    return Err("微信二维码图片体积超出限制".to_string());
+    return Err("Ukuran gambar QR WeChat melebihi batas".to_string());
   }
   if low.starts_with("data:image/") {
-    return Err("不支持非位图格式的二维码图片".to_string());
+    return Err("Format gambar QR non-bitmap tidak didukung".to_string());
   }
   let code =
-    QrCode::new(content.as_bytes()).map_err(|e| format!("生成微信登录二维码失败: {e}"))?;
+    QrCode::new(content.as_bytes()).map_err(|e| format!("Gagal membuat QR masuk WeChat: {e}"))?;
   let svg_xml = code
     .render::<qr_svg::Color>()
     .min_dimensions(220, 220)
@@ -171,7 +171,7 @@ pub fn split_text_chunks(text: &str, max_chars: usize, max_chunks: usize) -> Vec
       break;
     }
     if chunks.len() + 1 == cap {
-      let suffix = "\n…（回复过长已截断，请在叠号桌面端查看全文）";
+      let suffix = "\n…(Balasan terlalu panjang dan dipotong; lihat teks lengkap di MuseAIX desktop)";
       let take_len = limit.saturating_sub(suffix.chars().count()).max(80);
       let mut s: String = chars[idx..(idx + take_len).min(chars.len())]
         .iter()
@@ -280,20 +280,20 @@ impl QqTokenCache {
       }))
       .send()
       .await
-      .map_err(|e| format!("获取 QQ Bot Token 失败: {e}"))?;
+      .map_err(|e| format!("Gagal mengambil token QQ Bot: {e}"))?;
     let status = resp.status();
     let body_text = resp.text().await.unwrap_or_default();
     if !status.is_success() {
-      return Err(format!("获取 QQ Bot Token 失败 (HTTP {status}): {body_text}"));
+      return Err(format!("Gagal mengambil token QQ Bot (HTTP {status}): {body_text}"));
     }
     let val: Value = serde_json::from_str(&body_text)
-      .map_err(|e| format!("解析 QQ Bot Token 响应失败: {e}"))?;
+      .map_err(|e| format!("Gagal mengurai respons token QQ Bot: {e}"))?;
     let token = val
       .get("access_token")
       .and_then(|v| v.as_str())
       .map(str::trim)
       .filter(|s| !s.is_empty())
-      .ok_or_else(|| format!("QQ Bot Token 响应缺少 access_token: {body_text}"))?
+      .ok_or_else(|| format!("Respons token QQ Bot tidak memiliki access_token: {body_text}"))?
       .to_string();
     let expires_in = val
       .get("expires_in")
@@ -362,7 +362,7 @@ impl OutboundSink {
     let final_text = if cleaned.is_empty() {
       let low = raw_text.to_ascii_lowercase();
       if low.contains("```note_action") || low.contains("```note-action") || low.contains("```noteaction") {
-        "已完成笔记本操作。".to_string()
+        "Operasi catatan selesai.".to_string()
       } else {
         raw_text.trim().to_string()
       }
@@ -391,11 +391,11 @@ impl OutboundSink {
             .json(&payload)
             .send()
             .await
-            .map_err(|e| format!("微信发送消息失败: {e}"))?;
+            .map_err(|e| format!("Gagal mengirim pesan WeChat: {e}"))?;
           let status = resp.status();
           let body = resp.text().await.unwrap_or_default();
           if !status.is_success() {
-            return Err(format!("微信发送消息异常 (HTTP {status}): {}", clip_err_body(&body)));
+            return Err(format!("Pengiriman pesan WeChat gagal (HTTP {status}): {}", clip_err_body(&body)));
           }
           if let Ok(v) = serde_json::from_str::<Value>(&body) {
             if let Some(ret) = v.get("ret").and_then(|r| r.as_i64()) {
@@ -404,7 +404,7 @@ impl OutboundSink {
                   .get("errmsg")
                   .and_then(|m| m.as_str())
                   .unwrap_or("unknown");
-                return Err(format!("微信发送消息返回错误 ret={ret}: {err_msg}"));
+                return Err(format!("Pengiriman pesan WeChat mengembalikan kesalahan ret={ret}: {err_msg}"));
               }
             }
           }
@@ -448,7 +448,7 @@ impl OutboundSink {
             .json(&body_json)
             .send()
             .await
-            .map_err(|e| format!("QQ 发送消息失败: {e}"))?;
+            .map_err(|e| format!("Gagal mengirim pesan QQ: {e}"))?;
           if resp.status().as_u16() == 401 {
             let fresh = token_cache.get_token(true).await?;
             resp = client
@@ -457,12 +457,12 @@ impl OutboundSink {
               .json(&body_json)
               .send()
               .await
-              .map_err(|e| format!("QQ 重试发送失败: {e}"))?;
+              .map_err(|e| format!("Percobaan ulang pengiriman QQ gagal: {e}"))?;
           }
           let status = resp.status();
           if !status.is_success() {
             let body = resp.text().await.unwrap_or_default();
-            return Err(format!("QQ 发送消息异常 (HTTP {status}): {}", clip_err_body(&body)));
+            return Err(format!("Pengiriman pesan QQ gagal (HTTP {status}): {}", clip_err_body(&body)));
           }
         }
         Ok(())
@@ -499,27 +499,27 @@ pub async fn start_wechat_qr_login(raw_base_url: &str) -> Result<ImWechatQrStart
   let client = reqwest::Client::builder()
     .timeout(Duration::from_secs(15))
     .build()
-    .map_err(|e| format!("初始化 HTTP 客户端失败: {e}"))?;
+    .map_err(|e| format!("Gagal menginisialisasi klien HTTP: {e}"))?;
   let url = format!("{base_url}/ilink/bot/get_bot_qrcode?bot_type=3");
   let resp = client
     .get(&url)
     .headers(build_wechat_headers(None))
     .send()
     .await
-    .map_err(|e| format!("请求微信 iLink 二维码失败: {e}"))?;
+    .map_err(|e| format!("Gagal meminta QR WeChat iLink: {e}"))?;
   let status = resp.status();
   let body = resp.text().await.unwrap_or_default();
   if !status.is_success() {
-    return Err(format!("获取微信登录二维码失败 (HTTP {status}): {}", clip_err_body(&body)));
+    return Err(format!("Gagal mengambil QR masuk WeChat (HTTP {status}): {}", clip_err_body(&body)));
   }
   let val: Value =
-    serde_json::from_str(&body).map_err(|e| format!("解析微信二维码响应失败: {e}"))?;
+    serde_json::from_str(&body).map_err(|e| format!("Gagal mengurai respons QR WeChat: {e}"))?;
   let qrcode = val
     .get("qrcode")
     .and_then(|v| v.as_str())
     .map(str::trim)
     .filter(|s| !s.is_empty())
-    .ok_or_else(|| format!("微信二维码响应缺少 qrcode: {}", clip_err_body(&body)))?
+    .ok_or_else(|| format!("Respons QR WeChat tidak memiliki qrcode: {}", clip_err_body(&body)))?
     .to_string();
   let qrcode_url = val
     .get("qrcode_img_content")
@@ -544,14 +544,14 @@ pub async fn poll_wechat_qr_login(
   let base_url = validate_wechat_base_url(raw_base_url)?;
   let trimmed_qr = qrcode.trim();
   if trimmed_qr.is_empty() {
-    return Err("缺少二维码标识".to_string());
+    return Err("ID QR hilang".to_string());
   }
   let client = reqwest::Client::builder()
     .timeout(Duration::from_secs(38))
     .build()
-    .map_err(|e| format!("初始化 HTTP 客户端失败: {e}"))?;
+    .map_err(|e| format!("Gagal menginisialisasi klien HTTP: {e}"))?;
   let mut url = reqwest::Url::parse(&format!("{base_url}/ilink/bot/get_qrcode_status"))
-    .map_err(|e| format!("无效的服务地址: {e}"))?;
+    .map_err(|e| format!("Alamat layanan tidak valid: {e}"))?;
   url.query_pairs_mut().append_pair("qrcode", trimmed_qr);
 
   let mut headers = build_wechat_headers(None);
@@ -568,19 +568,19 @@ pub async fn poll_wechat_qr_login(
         bot_id: None,
         user_id: None,
         base_url: Some(base_url),
-        message: Some("等待手机微信扫码...".to_string()),
+        message: Some("Menunggu pemindaian QR WeChat di ponsel...".to_string()),
       });
     }
-    Err(e) => return Err(format!("轮询扫码状态失败: {e}")),
+    Err(e) => return Err(format!("Gagal memeriksa status pemindaian QR: {e}")),
   };
 
   let http_status = resp.status();
   let body = resp.text().await.unwrap_or_default();
   if !http_status.is_success() {
-    return Err(format!("轮询扫码状态失败 (HTTP {http_status}): {}", clip_err_body(&body)));
+    return Err(format!("Gagal memeriksa status pemindaian QR (HTTP {http_status}): {}", clip_err_body(&body)));
   }
   let val: Value =
-    serde_json::from_str(&body).map_err(|e| format!("解析扫码状态失败: {e}"))?;
+    serde_json::from_str(&body).map_err(|e| format!("Gagal mengurai status pemindaian QR: {e}"))?;
   let status = val
     .get("status")
     .and_then(|v| v.as_str())
@@ -600,10 +600,10 @@ pub async fn poll_wechat_qr_login(
   let user_id = str_field("ilink_user_id");
   let resolved_base = str_field("baseurl").and_then(|u| validate_wechat_base_url(&u).ok());
   let message = match status.as_str() {
-    "wait" => Some("请使用微信扫描上方二维码".to_string()),
-    "scaned" => Some("已扫码，请在微信点击确认登录".to_string()),
-    "confirmed" => Some("微信登录成功".to_string()),
-    "expired" => Some("二维码已过期，请重新生成".to_string()),
+    "wait" => Some("Pindai QR di atas dengan WeChat".to_string()),
+    "scaned" => Some("QR terpindai; ketuk konfirmasi masuk di WeChat".to_string()),
+    "confirmed" => Some("Masuk WeChat berhasil".to_string()),
+    "expired" => Some("QR kedaluwarsa; buat QR baru".to_string()),
     _ => None,
   };
   Ok(ImWechatQrPollResult {
@@ -709,7 +709,7 @@ pub fn parse_wechat_inbound_msgs(
         channel_name: channel_name.to_string(),
         kind: ImChannelKind::WechatIlink,
         sender_id: sender_id.clone(),
-        sender_label: format!("微信 · {short_sender}"),
+        sender_label: format!("WeChat · {short_sender}"),
         peer_id: sender_id,
         is_group_peer: false,
         reply_token: context_token,
@@ -810,7 +810,7 @@ pub fn parse_qq_dispatch_event(
         channel_name: channel_name.to_string(),
         kind: ImChannelKind::QqBot,
         sender_id,
-        sender_label: format!("QQ群 · {short_id}"),
+        sender_label: format!("Grup QQ · {short_id}"),
         peer_id: group_openid,
         is_group_peer: true,
         reply_token: msg_id,
@@ -847,10 +847,10 @@ pub fn parse_workflow_mode_arg(raw: &str) -> Option<GroupWorkflowMode> {
 
 pub fn workflow_mode_label(mode: GroupWorkflowMode) -> &'static str {
   match mode {
-    GroupWorkflowMode::Parallel => "并发问答",
-    GroupWorkflowMode::Review => "协作评审",
-    GroupWorkflowMode::A2aRelay => "AI互传接力",
-    GroupWorkflowMode::Commander => "指挥官统筹",
+    GroupWorkflowMode::Parallel => "Tanya jawab paralel",
+    GroupWorkflowMode::Review => "Tinjauan kolaboratif",
+    GroupWorkflowMode::A2aRelay => "Estafet antar-AI",
+    GroupWorkflowMode::Commander => "Koordinasi Komandan",
   }
 }
 
@@ -1030,9 +1030,9 @@ impl ImChannelRuntime {
             running: false,
             connected: false,
             state_label: if cfg.enabled {
-              "待启动".to_string()
+              "Menunggu dimulai".to_string()
             } else {
-              "未启用".to_string()
+              "Nonaktif".to_string()
             },
             last_error: None,
             last_inbound_at_ms: None,
@@ -1055,7 +1055,7 @@ impl ImChannelRuntime {
       for st in st_map.values_mut() {
         st.running = false;
         st.connected = false;
-        st.state_label = "已停止".to_string();
+        st.state_label = "Berhenti".to_string();
       }
     }
   }
@@ -1078,9 +1078,9 @@ impl ImChannelRuntime {
             running: ch.enabled,
             connected: false,
             state_label: if ch.enabled {
-              "正在连接...".to_string()
+              "Menghubungkan...".to_string()
             } else {
-              "未启用".to_string()
+              "Nonaktif".to_string()
             },
             last_error: None,
             last_inbound_at_ms: None,
@@ -1154,7 +1154,7 @@ async fn handle_inbound_message(
 
   if !is_sender_allowed(&cfg, &msg.sender_id) {
     let reject = format!(
-      "未授权访问（你的发送者 ID：{}）。\n请先在叠号桌面端「设置 → 外部消息通道」把该 ID 加入白名单。",
+      "Akses tidak diizinkan (ID pengirimmu: {}).\nTambahkan ID ini ke daftar izin di MuseAIX desktop melalui Pengaturan → Kanal IM Eksternal.",
       msg.sender_id
     );
     let _ = sink.send_text(&reject).await;
@@ -1162,7 +1162,7 @@ async fn handle_inbound_message(
   }
 
   if let Some(cmd) = parse_im_command(&msg.text) {
-    let help_text = "叠号控制指令：\n• /m：查看当前群成员与编号（配合 @1 或 @平台名 点名）\n• /mode [并行|评审|接力|指挥官]：查看或切换群聊模式\n• /commander 编号或名称：指定群指挥官\n• /group [群名]：查看全部群聊 / 切换目标群\n• /accounts：查看全部账号，/chat 账号名：切单聊\n• /status：查看当前绑定目标与模式\n• @1 @3 问题 或 @muse 问题：指定 1 个或多个成员回复";
+    let help_text = "Perintah kontrol MuseAIX:\n• /m: lihat anggota obrolan grup saat ini beserta nomornya (gunakan @1 atau @nama-platform untuk menyebut anggota)\n• /mode [并行|评审|接力|指挥官]: lihat atau ganti mode obrolan grup\n• /commander nomor atau nama: tetapkan komandan grup\n• /group [nama grup]: lihat semua obrolan grup / ganti grup target\n• /accounts: lihat semua akun, /chat nama akun: beralih ke obrolan langsung\n• /status: lihat target terikat dan mode saat ini\n• @1 @3 pertanyaan atau @muse pertanyaan: minta 1 atau beberapa anggota menjawab";
     let needs_admin = matches!(
       cmd,
       ImCommand::ListMembers
@@ -1175,16 +1175,16 @@ async fn handle_inbound_message(
         | ImCommand::UseTarget(_)
     );
     let reply = if needs_admin && !is_im_admin(&cfg, &msg.sender_id) {
-      "仅管理员白名单内的发送者可执行管理指令（开启“允许所有人”时普通成员仅可正常提问）。".to_string()
+      "Hanya pengirim dalam daftar izin admin yang dapat menjalankan perintah pengelolaan (saat “Izinkan semua orang” aktif, anggota biasa hanya dapat bertanya seperti biasa).".to_string()
     } else {
       match cmd {
       ImCommand::Help => help_text.to_string(),
       ImCommand::Unknown(raw_cmd) => {
-        format!("未知指令：{raw_cmd}\n（以 `/` 开头为叠号控制命令，不会发给 AI）\n\n{help_text}")
+        format!("Perintah tidak dikenal: {raw_cmd}\n(Perintah yang diawali `/` adalah perintah kontrol MuseAIX dan tidak dikirim ke AI)\n\n{help_text}")
       }
       ImCommand::ListMembers => {
         if cfg.target_kind != ImChannelTargetKind::Group || cfg.target_group_id.is_none() {
-          "当前处于单聊模式，请先发送 `/group 群名` 切换到群聊。".to_string()
+          "Saat ini dalam mode obrolan langsung. Kirim `/group nama-grup` untuk beralih ke obrolan grup.".to_string()
         } else {
           let gid = cfg.target_group_id.as_deref().unwrap_or("");
           match mgr.list_im_group_members(gid).await {
@@ -1194,10 +1194,10 @@ async fn handle_inbound_message(
                 .map(|(num, _, pname, alias, is_cmd, avail)| {
                   let mut tags = Vec::new();
                   if is_cmd {
-                    tags.push("指挥官");
+                    tags.push("Komandan");
                   }
                   if !avail {
-                    tags.push("未登录");
+                    tags.push("Belum masuk");
                   }
                   let tag_str = if tags.is_empty() {
                     String::new()
@@ -1209,7 +1209,7 @@ async fn handle_inbound_message(
                 .collect::<Vec<_>>()
                 .join("\n");
               format!(
-                "群聊「{gname}」（模式：{}）：\n{lines}\n\n支持发 `@1 @2 问题` 或 `@muse 问题` 指定成员回复。",
+                "Obrolan grup “{gname}” (mode: {}):\n{lines}\n\nKirim `@1 @2 pertanyaan` atau `@muse pertanyaan` untuk meminta anggota tertentu menjawab.",
                 workflow_mode_label(gmode)
               )
             }
@@ -1219,37 +1219,37 @@ async fn handle_inbound_message(
       }
       ImCommand::Mode(arg) => {
         if cfg.target_kind != ImChannelTargetKind::Group || cfg.target_group_id.is_none() {
-          "当前处于单聊模式，请先发送 `/group 群名` 切换到群聊后再切模式。".to_string()
+          "Saat ini dalam mode obrolan langsung. Kirim `/group nama-grup` untuk beralih ke obrolan grup, lalu ganti mode.".to_string()
         } else {
           let gid = cfg.target_group_id.as_deref().unwrap_or("");
           if arg.is_empty() {
             match mgr.list_im_group_members(gid).await {
               Ok((gname, gmode, _)) => format!(
-                "群聊「{gname}」当前模式：{}\n\n发送 `/mode <模式>` 切换：\n1. 并行（并发问答）\n2. 评审（协作评审）\n3. 接力（AI互传接力）\n4. 指挥官（指挥官统筹）",
+                "Obrolan grup “{gname}” saat ini dalam mode: {}\n\nKirim `/mode <mode>` untuk beralih:\n1. 并行 (Tanya jawab paralel)\n2. 评审 (Tinjauan kolaboratif)\n3. 接力 (Estafet antar-AI)\n4. 指挥官 (Koordinasi Komandan)",
                 workflow_mode_label(gmode)
               ),
               Err(err) => err,
             }
           } else if let Some(next_mode) = parse_workflow_mode_arg(&arg) {
             match mgr.set_im_group_workflow(&app, gid, next_mode).await {
-              Ok((gname, label)) => format!("群聊「{gname}」已切换为：{label}"),
+              Ok((gname, label)) => format!("Obrolan grup “{gname}” beralih ke: {label}"),
               Err(err) => err,
             }
           } else {
-            "未识别的模式「".to_string()
+            "Mode tidak dikenal “".to_string()
               + &arg
-              + "」。可选：并行 / 评审 / 接力 / 指挥官（或数字 1~4）。"
+              + "”. Pilihan: 并行 / 评审 / 接力 / 指挥官 (atau angka 1–4)."
           }
         }
       }
       ImCommand::Commander(arg) => {
         if cfg.target_kind != ImChannelTargetKind::Group || cfg.target_group_id.is_none() {
-          "当前处于单聊模式，请先发送 `/group 群名` 切换到群聊。".to_string()
+          "Saat ini dalam mode obrolan langsung. Kirim `/group nama-grup` untuk beralih ke obrolan grup.".to_string()
         } else {
           let gid = cfg.target_group_id.as_deref().unwrap_or("");
           match mgr.set_im_group_commander(&app, gid, &arg).await {
             Ok((gname, label)) => {
-              format!("群聊「{gname}」已切换为指挥官模式，指挥官：{label}")
+              format!("Obrolan grup “{gname}” beralih ke mode Komandan; Komandan: {label}")
             }
             Err(err) => err,
           }
@@ -1258,7 +1258,7 @@ async fn handle_inbound_message(
       ImCommand::ListGroups => {
         let groups = mgr.list_im_group_summaries().await;
         if groups.is_empty() {
-          "当前叠号中暂无群聊，请先在桌面端创建一个群聊。".to_string()
+          "Belum ada obrolan grup di MuseAIX. Buat obrolan grup di desktop terlebih dahulu.".to_string()
         } else {
           let lines = groups
             .into_iter()
@@ -1266,7 +1266,7 @@ async fn handle_inbound_message(
               let active_mark = if cfg.target_kind == ImChannelTargetKind::Group
                 && cfg.target_group_id.as_deref() == Some(gid.as_str())
               {
-                " [当前]"
+                " [saat ini]"
               } else {
                 ""
               };
@@ -1274,13 +1274,13 @@ async fn handle_inbound_message(
             })
             .collect::<Vec<_>>()
             .join("\n");
-          format!("可用群聊：\n{lines}\n\n发送 `/group 群名` 或 `/use 群名` 可切换目标群。")
+          format!("Obrolan grup yang tersedia:\n{lines}\n\nKirim `/group nama-grup` atau `/use nama-grup` untuk mengganti grup target.")
         }
       }
       ImCommand::ListAccounts => {
         let accounts = mgr.list_im_account_summaries().await;
         if accounts.is_empty() {
-          "当前叠号中暂无账号，请先在桌面端添加或登录账号。".to_string()
+          "Belum ada akun di MuseAIX. Tambahkan atau masuk ke akun di desktop terlebih dahulu.".to_string()
         } else {
           let lines = accounts
             .into_iter()
@@ -1288,22 +1288,22 @@ async fn handle_inbound_message(
               let active_mark = if cfg.target_kind == ImChannelTargetKind::Direct
                 && cfg.target_account.as_ref() == Some(&key)
               {
-                " [当前]"
+                " [saat ini]"
               } else {
                 ""
               };
-              let auth_tag = if authed { "" } else { "（未登录）" };
+              let auth_tag = if authed { "" } else { "(belum masuk)" };
               format!("• {pname} · {alias}{auth_tag}{active_mark}")
             })
             .collect::<Vec<_>>()
             .join("\n");
-          format!("可用账号：\n{lines}\n\n发送 `/chat 账号名` 可切换到该账号单聊。")
+          format!("Akun yang tersedia:\n{lines}\n\nKirim `/chat nama-akun` untuk beralih ke obrolan langsung akun tersebut.")
         }
       }
       ImCommand::Status => {
         let mode_label = match cfg.reply_mode {
-          ImChannelReplyMode::Summary => "智能汇总",
-          ImChannelReplyMode::All => "全部成员回复",
+          ImChannelReplyMode::Summary => "Ringkasan Cerdas",
+          ImChannelReplyMode::All => "Semua Balasan Anggota",
         };
         let target_desc = match cfg.target_kind {
           ImChannelTargetKind::Group => {
@@ -1314,10 +1314,10 @@ async fn handle_inbound_message(
                 .into_iter()
                 .find(|(id, _, _)| id == gid)
                 .map(|(_, n, _)| n)
-                .unwrap_or_else(|| "未找到群聊".to_string()),
-              None => "未绑定群聊".to_string(),
+                .unwrap_or_else(|| "Obrolan grup tidak ditemukan".to_string()),
+              None => "Obrolan grup belum terikat".to_string(),
             };
-            format!("群聊「{gname}」")
+            format!("Obrolan grup “{gname}”")
           }
           ImChannelTargetKind::Direct => {
             if let Some(ref key) = cfg.target_account {
@@ -1325,19 +1325,19 @@ async fn handle_inbound_message(
                 .lookup_account_display(key)
                 .await
                 .unwrap_or_else(|| format!("{}::{}", key.provider_id.as_str(), key.uuid));
-              format!("单聊「{alias}」")
+              format!("Obrolan langsung “{alias}”")
             } else {
-              "未绑定单聊账号".to_string()
+              "Akun obrolan langsung belum terikat".to_string()
             }
           }
         };
         format!(
-          "通道：{}（{}）\n绑定目标：{}\n回复模式：{}",
+          "Kanal: {} ({})\nTarget terikat: {}\nMode balasan: {}",
           cfg.name,
           if cfg.kind == ImChannelKind::WechatIlink {
-            "微信 iLink"
+            "WeChat iLink"
           } else {
-            "QQ 机器人"
+            "QQ Bot"
           },
           target_desc,
           mode_label
@@ -1345,45 +1345,45 @@ async fn handle_inbound_message(
       }
       ImCommand::UseGroup(keyword) => {
         if keyword.is_empty() {
-          "请指定群名关键词，例如：`/group 研发群`".to_string()
+          "Tentukan kata kunci nama grup, misalnya: `/group grup-dev`".to_string()
         } else {
           match mgr
             .rebind_im_channel_group(&app, &channel_id, &keyword)
             .await
           {
-            Ok((_gid, name)) => format!("已切换绑定群聊为：「{name}」"),
+            Ok((_gid, name)) => format!("Obrolan grup terikat diganti menjadi: “{name}”"),
             Err(err) => err,
           }
         }
       }
       ImCommand::UseAccount(keyword) => {
         if keyword.is_empty() {
-          "请指定账号名称关键词，例如：`/chat muse`".to_string()
+          "Tentukan kata kunci nama akun, misalnya: `/chat muse`".to_string()
         } else {
           match mgr
             .rebind_im_channel_account(&app, &channel_id, &keyword)
             .await
           {
-            Ok((_key, label)) => format!("已切换绑定单聊账号为：「{label}」"),
+            Ok((_key, label)) => format!("Akun obrolan langsung terikat diganti menjadi: “{label}”"),
             Err(err) => err,
           }
         }
       }
       ImCommand::UseTarget(keyword) => {
         if keyword.is_empty() {
-          "请指定目标群聊或账号关键词，例如：`/use 群聊1` 或 `/use muse`".to_string()
+          "Tentukan kata kunci obrolan grup atau akun target, misalnya: `/use grup1` atau `/use muse`".to_string()
         } else {
           match mgr
             .rebind_im_channel_group(&app, &channel_id, &keyword)
             .await
           {
-            Ok((_gid, name)) => format!("已切换绑定群聊为：「{name}」"),
+            Ok((_gid, name)) => format!("Obrolan grup terikat diganti menjadi: “{name}”"),
             Err(_) => match mgr
               .rebind_im_channel_account(&app, &channel_id, &keyword)
               .await
             {
-              Ok((_key, label)) => format!("已切换绑定单聊账号为：「{label}」"),
-              Err(_) => format!("未找到包含「{keyword}」的群聊或账号，可发送 `/groups` 或 `/accounts` 查看列表。"),
+              Ok((_key, label)) => format!("Akun obrolan langsung terikat diganti menjadi: “{label}”"),
+              Err(_) => format!("Obrolan grup atau akun yang mengandung “{keyword}” tidak ditemukan. Kirim `/groups` atau `/accounts` untuk melihat daftar."),
             },
           }
         }
@@ -1413,7 +1413,7 @@ async fn handle_inbound_message(
         cancel_fwd.abort();
         if !*stop_rx.borrow() {
           let _ = sink
-            .send_text("当前通道尚未绑定目标群聊，请在叠号设置或发送 `/group 群名` 进行绑定。")
+            .send_text("Kanal ini belum terikat ke obrolan grup target. Ikat melalui pengaturan MuseAIX atau kirim `/group nama-grup`.")
             .await;
         }
         return;
@@ -1446,7 +1446,7 @@ async fn handle_inbound_message(
         cancel_fwd.abort();
         if !*stop_rx.borrow() {
           let _ = sink
-            .send_text("当前通道尚未绑定单聊账号，请在叠号「设置 → 外部消息通道」选择目标账号。")
+            .send_text("Kanal ini belum terikat ke akun obrolan langsung. Pilih akun target di MuseAIX melalui Pengaturan → Kanal IM Eksternal.")
             .await;
         }
         return;
@@ -1487,7 +1487,7 @@ async fn handle_inbound_message(
         st.last_error = Some(clip_err_body(&err));
       });
       let _ = sink
-        .send_text("执行失败，请稍后重试或查看桌面端通道日志。")
+        .send_text("Eksekusi gagal. Coba lagi nanti atau periksa log kanal di desktop.")
         .await;
     }
   }
@@ -1507,8 +1507,8 @@ async fn run_wechat_ilink_worker(
     runtime.update_status_for_gen(gen_id, &channel_id, |st| {
       st.running = false;
       st.connected = false;
-      st.state_label = "未登录微信".to_string();
-      st.last_error = Some("请先点击「微信扫码绑定」获取授权令牌".to_string());
+      st.state_label = "WeChat belum masuk".to_string();
+      st.last_error = Some("Klik “Pindai QR WeChat” terlebih dahulu untuk mendapatkan token otorisasi".to_string());
     });
     return;
   }
@@ -1519,7 +1519,7 @@ async fn run_wechat_ilink_worker(
       runtime.update_status_for_gen(gen_id, &channel_id, |st| {
         st.running = false;
         st.connected = false;
-        st.state_label = "配置无效".to_string();
+        st.state_label = "Konfigurasi tidak valid".to_string();
         st.last_error = Some(err);
       });
       return;
@@ -1535,8 +1535,8 @@ async fn run_wechat_ilink_worker(
       runtime.update_status_for_gen(gen_id, &channel_id, |st| {
         st.running = false;
         st.connected = false;
-        st.state_label = "启动失败".to_string();
-        st.last_error = Some(format!("初始化 HTTP 客户端失败: {e}"));
+        st.state_label = "Gagal memulai".to_string();
+        st.last_error = Some(format!("Gagal menginisialisasi klien HTTP: {e}"));
       });
       return;
     }
@@ -1551,7 +1551,7 @@ async fn run_wechat_ilink_worker(
   runtime.update_status_for_gen(gen_id, &channel_id, |st| {
     st.running = true;
     st.connected = true;
-    st.state_label = "长轮询在线".to_string();
+    st.state_label = "Long polling online".to_string();
     st.last_error = None;
   });
 
@@ -1585,7 +1585,7 @@ async fn run_wechat_ilink_worker(
         if !status.is_success() {
           runtime.update_status_for_gen(gen_id, &channel_id, |st| {
             st.connected = false;
-            st.state_label = "轮询异常，重连中".to_string();
+            st.state_label = "Polling bermasalah; menghubungkan ulang".to_string();
             st.last_error = Some(format!("getupdates HTTP {status}: {}", clip_err_body(&body)));
           });
           let sleep_secs = backoff_secs;
@@ -1610,20 +1610,20 @@ async fn run_wechat_ilink_worker(
           let err_msg = val
             .get("errmsg")
             .and_then(|v| v.as_str())
-            .unwrap_or("iLink 服务返回异常")
+            .unwrap_or("Layanan iLink mengembalikan kesalahan")
             .to_string();
           if ret == -14 {
             runtime.update_status_for_gen(gen_id, &channel_id, |st| {
               st.running = false;
               st.connected = false;
-              st.state_label = "登录已失效".to_string();
-              st.last_error = Some("微信 iLink 会话已过期，请重新扫码绑定".to_string());
+              st.state_label = "Sesi kedaluwarsa".to_string();
+              st.last_error = Some("Sesi WeChat iLink kedaluwarsa. Pindai QR untuk mengikat ulang.".to_string());
             });
             break;
           }
           runtime.update_status_for_gen(gen_id, &channel_id, |st| {
             st.connected = false;
-            st.state_label = "重连中".to_string();
+            st.state_label = "Menghubungkan ulang".to_string();
             st.last_error = Some(format!("getupdates ret={ret}: {}", clip_err_body(&err_msg)));
           });
           let sleep_secs = backoff_secs;
@@ -1639,7 +1639,7 @@ async fn run_wechat_ilink_worker(
         runtime.update_status_for_gen(gen_id, &channel_id, |st| {
           st.running = true;
           st.connected = true;
-          st.state_label = "长轮询在线".to_string();
+          st.state_label = "Long polling online".to_string();
           st.last_error = None;
         });
 
@@ -1700,15 +1700,15 @@ async fn run_wechat_ilink_worker(
         runtime.update_status_for_gen(gen_id, &channel_id, |st| {
           st.running = true;
           st.connected = true;
-          st.state_label = "长轮询在线".to_string();
+          st.state_label = "Long polling online".to_string();
           st.last_error = None;
         });
       }
       Err(err) => {
         runtime.update_status_for_gen(gen_id, &channel_id, |st| {
           st.connected = false;
-          st.state_label = "网络重连中".to_string();
-          st.last_error = Some(format!("微信长轮询错误: {err}"));
+          st.state_label = "Jaringan terputus; menghubungkan ulang".to_string();
+          st.last_error = Some(format!("Kesalahan long polling WeChat: {err}"));
         });
         let sleep_secs = backoff_secs;
         backoff_secs = (backoff_secs * 2).min(30);
@@ -1741,8 +1741,8 @@ async fn run_qq_bot_worker(
     runtime.update_status_for_gen(gen_id, &channel_id, |st| {
       st.running = false;
       st.connected = false;
-      st.state_label = "配置不完整".to_string();
-      st.last_error = Some("请填写 QQ 机器人的 AppID 与 AppSecret".to_string());
+      st.state_label = "Konfigurasi belum lengkap".to_string();
+      st.last_error = Some("Isi AppID dan AppSecret QQ Bot".to_string());
     });
     return;
   }
@@ -1762,8 +1762,8 @@ async fn run_qq_bot_worker(
       runtime.update_status_for_gen(gen_id, &channel_id, |st| {
         st.running = false;
         st.connected = false;
-        st.state_label = "启动失败".to_string();
-        st.last_error = Some(format!("初始化 HTTP 客户端失败: {e}"));
+        st.state_label = "Gagal memulai".to_string();
+        st.last_error = Some(format!("Gagal menginisialisasi klien HTTP: {e}"));
       });
       return;
     }
@@ -1789,7 +1789,7 @@ async fn run_qq_bot_worker(
       Err(err) => {
         runtime.update_status_for_gen(gen_id, &channel_id, |st| {
           st.connected = false;
-          st.state_label = "鉴权重试中".to_string();
+          st.state_label = "Mencoba autentikasi ulang".to_string();
           st.last_error = Some(clip_err_body(&err));
         });
         let wait = backoff_secs;
@@ -1832,7 +1832,7 @@ async fn run_qq_bot_worker(
         }
         runtime.update_status_for_gen(gen_id, &channel_id, |st| {
           st.connected = false;
-          st.state_label = "网关获取失败".to_string();
+          st.state_label = "Gagal mengambil gateway".to_string();
           st.last_error = Some(format!("QQ Gateway HTTP {st_code}: {}", clip_err_body(&body)));
         });
         let wait = backoff_secs;
@@ -1846,8 +1846,8 @@ async fn run_qq_bot_worker(
       Err(err) => {
         runtime.update_status_for_gen(gen_id, &channel_id, |st| {
           st.connected = false;
-          st.state_label = "网络重连中".to_string();
-          st.last_error = Some(format!("获取 QQ Gateway 失败: {err}"));
+          st.state_label = "Jaringan terputus; menghubungkan ulang".to_string();
+          st.last_error = Some(format!("Gagal mengambil QQ Gateway: {err}"));
         });
         let wait = backoff_secs;
         backoff_secs = (backoff_secs * 2).min(30);
@@ -1867,8 +1867,8 @@ async fn run_qq_bot_worker(
     if ws_trimmed.is_empty() || !ws_safe {
       runtime.update_status_for_gen(gen_id, &channel_id, |st| {
         st.connected = false;
-        st.state_label = "网关地址无效".to_string();
-        st.last_error = Some("QQ Gateway 未返回安全的 wss:// 网关地址".to_string());
+        st.state_label = "Alamat gateway tidak valid".to_string();
+        st.last_error = Some("QQ Gateway tidak mengembalikan alamat gateway wss:// yang aman".to_string());
       });
       let wait = backoff_secs;
       backoff_secs = (backoff_secs * 2).min(30);
@@ -1887,8 +1887,8 @@ async fn run_qq_bot_worker(
       Err(err) => {
         runtime.update_status_for_gen(gen_id, &channel_id, |st| {
           st.connected = false;
-          st.state_label = "WebSocket 重连中".to_string();
-          st.last_error = Some(format!("连接 QQ WebSocket 失败: {err}"));
+          st.state_label = "Menghubungkan ulang WebSocket".to_string();
+          st.last_error = Some(format!("Gagal menghubungkan WebSocket QQ: {err}"));
         });
         let wait = backoff_secs;
         backoff_secs = (backoff_secs * 2).min(30);
@@ -1993,8 +1993,8 @@ async fn run_qq_bot_worker(
               last_seq = None;
               runtime.update_status_for_gen(gen_id, &channel_id, |st| {
                 st.connected = false;
-                st.state_label = "鉴权失效，重连中".to_string();
-                st.last_error = Some("QQ Gateway Invalid Session，请检查 AppID/Secret 与权限".to_string());
+                st.state_label = "Autentikasi kedaluwarsa; menghubungkan ulang".to_string();
+                st.last_error = Some("QQ Gateway Invalid Session. Periksa AppID/Secret dan izin.".to_string());
               });
               break;
             }
@@ -2009,7 +2009,7 @@ async fn run_qq_bot_worker(
                 runtime.update_status_for_gen(gen_id, &channel_id, |st| {
                   st.running = true;
                   st.connected = true;
-                  st.state_label = "WebSocket 已连接".to_string();
+                  st.state_label = "WebSocket terhubung".to_string();
                   st.last_error = None;
                 });
               } else if ev_type == "RESUMED" {
@@ -2017,7 +2017,7 @@ async fn run_qq_bot_worker(
                 runtime.update_status_for_gen(gen_id, &channel_id, |st| {
                   st.running = true;
                   st.connected = true;
-                  st.state_label = "WebSocket 已恢复".to_string();
+                  st.state_label = "WebSocket pulih".to_string();
                   st.last_error = None;
                 });
               } else if let Some(inbound) =
@@ -2075,7 +2075,7 @@ async fn run_qq_bot_worker(
 
     runtime.update_status_for_gen(gen_id, &channel_id, |st| {
       st.connected = false;
-      st.state_label = "已断开，重连中".to_string();
+      st.state_label = "Terputus; menghubungkan ulang".to_string();
     });
     let wait = backoff_secs;
     backoff_secs = (backoff_secs * 2).min(30);

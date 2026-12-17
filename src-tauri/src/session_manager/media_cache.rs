@@ -716,11 +716,11 @@ impl SessionManager {
       }
       let bytes = base64::engine::general_purpose::STANDARD
         .decode(att.data_base64.trim())
-        .map_err(|e| format!("解析上传附件「{}」失败: {e}", att.name))?;
+        .map_err(|e| format!("Gagal mengurai lampiran unggahan “{}”: {e}", att.name))?;
       let ext = Self::safe_media_cache_ext(mime_opt, Some(&att.name), &att.name);
       let cache_name = format!("{}.{}", Uuid::new_v4().simple(), ext);
       let cache_path = cache_dir.join(&cache_name);
-      std::fs::write(&cache_path, &bytes).map_err(|e| format!("缓存上传附件「{}」失败: {e}", att.name))?;
+      std::fs::write(&cache_path, &bytes).map_err(|e| format!("Gagal menyimpan lampiran unggahan “{}” ke cache: {e}", att.name))?;
       let text_preview = Self::extract_utf8_text_preview(&bytes, mime_opt, Some(&att.name), &att.name);
       let resolved_mime = mime_opt
         .map(ToString::to_string)
@@ -883,7 +883,7 @@ impl SessionManager {
       || trimmed.contains("..")
       || trimmed.starts_with('.')
     {
-      return Err("无效的缓存文件名".to_string());
+      return Err("Nama file cache tidak valid".to_string());
     }
     Ok(trimmed)
   }
@@ -931,14 +931,14 @@ impl SessionManager {
 
     let path = app_data_dir.join("media_cache").join(safe_name);
     let Some(sha256) = blob_sha_opt else {
-      return Err("缓存媒体文件不存在".to_string());
+      return Err("File media cache tidak ditemukan".to_string());
     };
     if sh_cfg.provider != CloudSyncProvider::SelfHosted
       || sh_cfg.url.trim().is_empty()
       || sh_cfg.auth_token.trim().is_empty()
       || sh_cfg.sync_passphrase.trim().chars().count() < 4
     {
-      return Err("缓存媒体文件不存在".to_string());
+      return Err("File media cache tidak ditemukan".to_string());
     }
 
     let bytes = crate::self_hosted_sync::download_encrypted_blob(
@@ -950,9 +950,9 @@ impl SessionManager {
     )
     .await?;
     let cache_dir = app_data_dir.join("media_cache");
-    std::fs::create_dir_all(&cache_dir).map_err(|e| format!("创建媒体缓存目录失败: {e}"))?;
+    std::fs::create_dir_all(&cache_dir).map_err(|e| format!("Gagal membuat folder cache media: {e}"))?;
     let tmp_path = cache_dir.join(format!("{safe_name}.dl-{}", Uuid::new_v4().simple()));
-    std::fs::write(&tmp_path, &bytes).map_err(|e| format!("写入下载媒体失败: {e}"))?;
+    std::fs::write(&tmp_path, &bytes).map_err(|e| format!("Gagal menulis media unduhan: {e}"))?;
     if std::fs::rename(&tmp_path, &path).is_err() {
       let _ = std::fs::copy(&tmp_path, &path);
       let _ = std::fs::remove_file(&tmp_path);
@@ -969,11 +969,11 @@ impl SessionManager {
     use base64::Engine as _;
     let safe_name = Self::validate_media_cache_filename(&cache_file)?.to_string();
     let path = self.ensure_media_cache_file_local(app, &safe_name).await?;
-    let meta = std::fs::metadata(&path).map_err(|_| "缓存媒体文件不存在".to_string())?;
+    let meta = std::fs::metadata(&path).map_err(|_| "File media cache tidak ditemukan".to_string())?;
     if meta.len() > 26 * 1024 * 1024 {
-      return Err("缓存文件体积过大，请使用保存功能到本地查看".to_string());
+      return Err("File cache terlalu besar; gunakan fitur simpan untuk melihatnya secara lokal".to_string());
     }
-    let bytes = std::fs::read(&path).map_err(|e| format!("读取缓存媒体失败: {e}"))?;
+    let bytes = std::fs::read(&path).map_err(|e| format!("Gagal membaca media cache: {e}"))?;
     let mime_type = Self::mime_from_cache_filename(&safe_name).to_string();
     let text_content = Self::extract_utf8_text_preview(
       &bytes,
@@ -1023,13 +1023,13 @@ impl SessionManager {
         .or_else(|| app.path().download_dir().ok().filter(|path| path.is_dir()))
         .or_else(|| app.path().desktop_dir().ok())
         .or_else(|| app.path().app_data_dir().ok())
-        .ok_or_else(|| "无法获取下载目录".to_string())?;
+        .ok_or_else(|| "Tidak dapat memperoleh folder unduhan".to_string())?;
       let dest = tauri::async_runtime::spawn_blocking(move || {
         Self::copy_download_file(&src_path, &directory, &filename)
       })
       .await
       .map_err(|err| err.to_string())?
-      .map_err(|err| format!("保存文件失败: {err}"))?;
+      .map_err(|err| format!("Gagal menyimpan file: {err}"))?;
       let _ = platform::reveal_path_in_file_manager(&dest);
       Ok(dest.to_string_lossy().into_owned())
     }
@@ -1047,11 +1047,11 @@ impl SessionManager {
       .app_cache_dir()
       .map_err(|err| err.to_string())?
       .join("download_staging");
-    std::fs::create_dir_all(&directory).map_err(|err| format!("无法创建临时下载目录: {err}"))?;
+    std::fs::create_dir_all(&directory).map_err(|err| format!("Gagal membuat folder unduhan sementara: {err}"))?;
     let source = directory.join(Uuid::new_v4().to_string());
     let result = match std::fs::write(&source, content) {
       Ok(()) => Self::save_mobile_download(app, source.clone(), filename, mime_type).await,
-      Err(err) => Err(format!("保存文件失败: {err}")),
+      Err(err) => Err(format!("Gagal menyimpan file: {err}")),
     };
     let _ = std::fs::remove_file(source);
     result
@@ -1082,7 +1082,7 @@ impl SessionManager {
       })
       .await
       .map_err(|err| err.to_string())?
-      .map_err(|err| format!("保存文件失败: {err}"))?;
+      .map_err(|err| format!("Gagal menyimpan file: {err}"))?;
       let name = destination.file_name().unwrap_or_default().to_string_lossy();
       Ok(format!("叠号/Downloads/{name}"))
     }
@@ -1753,7 +1753,7 @@ impl SessionManager {
                     &mid,
                     &member_key,
                     hop_depth,
-                    "已执行桌面操作，等待继续…",
+                    "Operasi desktop selesai, menunggu untuk melanjutkan…",
                   )
                   .await
                 {
