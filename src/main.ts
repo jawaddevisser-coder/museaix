@@ -35,9 +35,11 @@ import {
   type DesktopExtensionContext,
 } from "./extensions";
 import type {
+  AccountGroupRecord,
   AccountKey,
   AccountRecord,
   AiReplyNotificationPayload,
+  NotificationCenterState,
   AppearanceConfig,
   AppearanceDensity,
   BrowserBridgeStatus,
@@ -89,6 +91,7 @@ import type {
   ProxyTestResult,
   QuotaDetail,
   ScanQrResult,
+  SlotKeeperStatus,
   SelfHostedDeviceInfo,
   SiteAdaptersSnapshot,
   SubscriptionNode,
@@ -343,6 +346,15 @@ type ModalMode =
       hiddenDraft: string[];
     }
   | { kind: "delete-group"; group: GroupChatRecord }
+  | {
+      kind: "account-group";
+      group?: AccountGroupRecord;
+      nameDraft: string;
+      selectedMembers: AccountKey[];
+      error?: string;
+      saving?: boolean;
+    }
+  | { kind: "delete-account-group"; group: AccountGroupRecord }
   | { kind: "notes-mobile"; query: string }
   | {
       kind: "note-editor";
@@ -383,6 +395,10 @@ type ModalMode =
       replySoundCustomDataUrl: string | null;
       clearReplySoundCustom: boolean;
       notifyOnlyWhenBackground: boolean;
+      slotKeeperEnabled: boolean;
+      slotKeeperIntervalMins: number;
+      slotKeeperStatus?: SlotKeeperStatus | null;
+      slotKeeperSaving?: boolean;
       bridgeEnabled: boolean;
       bridgePort: number;
       bridgeMaxSteps: number;
@@ -1605,6 +1621,7 @@ const ICON_EDIT = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" s
 const ICON_TRASH = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>`;
 const ICON_USER_PLUS = `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>`;
 const ICON_UPDATE = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>`;
+const ICON_BELL = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>`;
 const ICON_SETTINGS = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>`;
 const ICON_THEME_DARK = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>`;
 const ICON_THEME_LIGHT = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="4"/><line x1="12" y1="20" x2="12" y2="22"/><line x1="4.93" y1="4.93" x2="6.34" y2="6.34"/><line x1="17.66" y1="17.66" x2="19.07" y2="19.07"/><line x1="2" y1="12" x2="4" y2="12"/><line x1="20" y1="12" x2="22" y2="12"/><line x1="6.34" y1="17.66" x2="4.93" y2="19.07"/><line x1="19.07" y1="4.93" x2="17.66" y2="6.34"/></svg>`;
@@ -2509,6 +2526,64 @@ type DesktopTab = "chats" | "contacts" | "pools" | "notes" | (string & {});
 let desktopTab: DesktopTab = "chats";
 let desktopSearchQuery = "";
 let desktopQuickMenuOpen = false;
+// MSG-02 Notification Center
+let notificationCenterOpen = false;
+let notificationCenter: NotificationCenterState = { items: [], unreadCount: 0 };
+
+async function refreshNotificationCenter(rerender = true): Promise<void> {
+  try {
+    notificationCenter = await invoke<NotificationCenterState>("list_notifications");
+  } catch {
+    return;
+  }
+  if (rerender) rerenderPreservingScroll();
+}
+
+function notificationKindLabel(kind: string): string {
+  switch (kind) {
+    case "group": return t("群聊回复");
+    case "direct": return t("直聊回复");
+    case "alert": return t("账号提醒");
+    case "update": return t("发现新版本");
+    default: return t("消息提醒");
+  }
+}
+
+function renderNotificationBellButton(cls: string): string {
+  const unread = notificationCenter.unreadCount;
+  return `<button id="notification-center-btn" class="${cls} ${notificationCenterOpen ? "active" : ""}" title="${tHtml("通知中心")}" aria-label="${tHtml("通知中心")}" type="button">${ICON_BELL}${unread > 0 ? renderUnreadBadgeHtml(unread, "wx-unread-badge notif-center-badge") : ""}</button>`;
+}
+
+function renderNotificationCenterPanel(): string {
+  if (!notificationCenterOpen) return "";
+  const items = notificationCenter.items;
+  const body = items.length === 0
+    ? `<div class="notif-center-empty">${tHtml("暂无通知")}</div>`
+    : items.map((n) => `
+      <div class="notif-center-item ${n.read ? "" : "is-unread"}" data-notif-id="${escapeHtml(n.id)}" role="button" tabindex="0">
+        <div class="notif-center-item-main">
+          <div class="notif-center-item-head">
+            <span class="notif-center-kind">${escapeHtml(notificationKindLabel(n.kind))}</span>
+            <span class="notif-center-time">${escapeHtml(new Date(n.createdAtMs).toLocaleString(getLanguage()))}</span>
+          </div>
+          <div class="notif-center-title">${escapeHtml(n.title)}</div>
+          ${n.body ? `<div class="notif-center-body">${escapeHtml(n.kind === "update" ? t("发现新版本，点击查看更新") : n.body)}</div>` : n.kind === "update" ? `<div class="notif-center-body">${tHtml("发现新版本，点击查看更新")}</div>` : ""}
+        </div>
+        <button class="notif-center-delete" data-notif-delete="${escapeHtml(n.id)}" title="${tHtml("删除通知")}" aria-label="${tHtml("删除通知")}" type="button">×</button>
+      </div>`).join("");
+  return `
+    <div id="notification-center-backdrop" class="wx-plus-backdrop"></div>
+    <div class="notif-center-panel" role="dialog" aria-label="${tHtml("通知中心")}">
+      <div class="notif-center-header">
+        <span>${tHtml("通知中心")}${notificationCenter.unreadCount > 0 ? ` (${notificationCenter.unreadCount})` : ""}</span>
+        <span class="notif-center-actions">
+          <button id="notif-mark-all-btn" class="mini-link-btn" type="button">${tHtml("全部标为已读")}</button>
+          <button id="notif-clear-btn" class="mini-link-btn" type="button">${tHtml("清空通知")}</button>
+        </span>
+      </div>
+      <div class="notif-center-list">${body}</div>
+    </div>`;
+}
 let desktopDrawerOpen = false;
 let groupTargetPopoverOpen = false;
 type DesktopChatSortMode = "manual" | "recent";
@@ -3510,6 +3585,7 @@ function renderDesktopTopCapsuleBar(state: ManagerSnapshot): string {
           <button class="glass-seg-btn icon-pill ${themeMode === "dark" ? "active" : ""}" data-appearance-theme="dark" title="${tHtml("夜晚")}" type="button">${ICON_THEME_DARK}</button>
           <button class="glass-seg-btn icon-pill ${themeMode === "system" ? "active" : ""}" data-appearance-theme="system" title="${tHtml("跟随系统")}" type="button">${ICON_THEME_SYSTEM}</button>
         </div>
+        ${renderNotificationBellButton("glass-icon-pill notif-bell-btn")}
         <button id="sync-btn" class="glass-icon-pill ${syncInd?.dotClass === "online" ? "active" : ""}" title="${escapeHtml(syncInd ? syncInd.tooltip : t("多端加密同步"))}" type="button">${ICON_SYNC}</button>
         ${updateState.result?.hasUpdate ? `<button id="check-update-btn" class="lg-topbar-chip active" title="${tHtml("发现新版本")}" type="button">${tHtml("更新")}</button>` : ""}
         ${winControls}
@@ -4085,6 +4161,102 @@ function renderDesktopContactsTab(
     })
     .join("");
 
+  const accountGroups = state.accountGroups ?? [];
+  const matchedAccountGroups = accountGroups.filter((g) => {
+    if (!q) return true;
+    if (g.name.toLowerCase().includes(q)) return true;
+    return g.members.some((m) =>
+      state.accounts.some(
+        (a) =>
+          a.providerId === m.providerId &&
+          a.uuid === m.uuid &&
+          a.alias.toLowerCase().includes(q)
+      )
+    );
+  });
+  const accountGroupsCollapsed = !q && desktopCollapsedGroups.has("account-groups:all");
+  const accountGroupsHtml = `
+    <div class="wx-contact-section">
+      <div class="wx-group-head" data-toggle-desktop-group="account-groups:all">
+        <span class="wx-chevron">${accountGroupsCollapsed ? ICON_CHEVRON_RIGHT : ICON_CHEVRON_DOWN}</span>
+        <span class="wx-group-icon-pill group">${ICON_GROUP}</span>
+        <span class="wx-group-title">${tHtml("账号分组")}</span>
+        <span class="wx-group-count">${matchedAccountGroups.length}</span>
+        <button class="wx-group-add-btn" data-create-account-group="1" title="${tHtml("新建账号分组")}" type="button">${ICON_PLUS}</button>
+      </div>
+      ${
+        accountGroupsCollapsed
+          ? ""
+          : `<div class="wx-contact-items">
+              ${
+                matchedAccountGroups.length === 0
+                  ? `<div class="wx-contact-empty" data-create-account-group="1">${q ? t("无匹配账号分组") : t("点击创建第一个账号分组")}</div>`
+                  : matchedAccountGroups
+                      .map((g, gIdx) => {
+                        const memberAccs = g.members
+                          .map((m) =>
+                            state.accounts.find(
+                              (a) => a.providerId === m.providerId && a.uuid === m.uuid
+                            )
+                          )
+                          .filter((a): a is AccountRecord => Boolean(a));
+                        const groupKey = `account-group:${g.id}`;
+                        const collapsed = !q && desktopCollapsedGroups.has(groupKey);
+                        const canReorderGroups = !q && canReorder && accountGroups.length > 1;
+                        return `
+                          <div class="account-group-block">
+                            <div class="wx-group-head account-group-subhead" data-toggle-desktop-group="${escapeHtml(groupKey)}">
+                              <span class="wx-chevron">${collapsed ? ICON_CHEVRON_RIGHT : ICON_CHEVRON_DOWN}</span>
+                              <span class="wx-group-title">${escapeHtml(g.name)}</span>
+                              <span class="wx-group-count">${memberAccs.length}</span>
+                              ${canReorderGroups ? `
+                                <div class="reorder-stack section-reorder-stack">
+                                  <button class="reorder-btn" data-move-account-group-id="${escapeHtml(g.id)}" data-move-dir="up" title="${tHtml("上移")}" aria-label="${tHtml("上移")}" type="button" ${gIdx === 0 ? "disabled" : ""}>▲</button>
+                                  <button class="reorder-btn" data-move-account-group-id="${escapeHtml(g.id)}" data-move-dir="down" title="${tHtml("下移")}" aria-label="${tHtml("下移")}" type="button" ${gIdx === matchedAccountGroups.length - 1 ? "disabled" : ""}>▼</button>
+                                </div>
+                              ` : ""}
+                              <button class="wx-group-add-btn" data-edit-account-group-id="${escapeHtml(g.id)}" title="${tHtml("编辑账号分组")}" type="button">${ICON_EDIT}</button>
+                              <button class="wx-group-add-btn danger" data-delete-account-group-id="${escapeHtml(g.id)}" title="${tHtml("删除账号分组")}" type="button">${ICON_TRASH}</button>
+                            </div>
+                            ${
+                              collapsed
+                                ? ""
+                                : memberAccs.length === 0
+                                  ? `<div class="wx-contact-empty account-group-empty" data-edit-account-group-id="${escapeHtml(g.id)}">${tHtml("暂无成员，点击添加账号")}</div>`
+                                  : memberAccs
+                                      .map((acc) => {
+                                        const active =
+                                          viewMode === "provider" && isSameKey(state.activeAccount, acc);
+                                        const prov = state.providers.find((prov2) => prov2.id === acc.providerId);
+                                        return `
+                                          <div class="wx-contact-row account-row account-group-member ${active ? "active" : ""}" data-provider-id="${escapeHtml(acc.providerId)}" data-switch-uuid="${escapeHtml(acc.uuid)}">
+                                            <div class="wx-contact-avatar">
+                                              ${(() => {
+                                                const av = resolveAccountAvatarUrl(acc);
+                                                return av ? `<img src="${escapeHtml(av)}" alt="" class="wx-avatar-img" />` : `<span>${escapeHtml(computeAvatarText(acc))}</span>`;
+                                              })()}
+                                            </div>
+                                            <div class="wx-contact-meta">
+                                              <div class="wx-contact-name-row">
+                                                <span class="wx-contact-name">${escapeHtml(localizeAccountAlias(acc.alias))}</span>
+                                              </div>
+                                              <div class="wx-contact-sub">${escapeHtml(prov ? localizeProviderShortName(prov) : acc.providerId)}</div>
+                                            </div>
+                                          </div>
+                                        `;
+                                      })
+                                      .join("")
+                            }
+                          </div>
+                        `;
+                      })
+                      .join("")
+              }
+            </div>`
+      }
+    </div>
+  `;
+
   const extAgents = (state.externalAgents ?? []).filter(
     (e) =>
       !q ||
@@ -4204,6 +4376,7 @@ function renderDesktopContactsTab(
     </div>
     <div class="wx-contacts-scroll-body">
       ${sectionsHtml}
+      ${accountGroupsHtml}
       ${extSectionHtml}
       ${groupsSectionHtml}
     </div>
@@ -5823,6 +5996,14 @@ async function runCheckForUpdates(silent: boolean): Promise<void> {
   try {
     const res = await invoke<UpdateCheckResult>("check_for_updates");
     updateState.result = res;
+    if (res.hasUpdate && res.latestVersion) {
+      try {
+        notificationCenter = await invoke<NotificationCenterState>(
+          "record_update_notification",
+          { version: res.latestVersion }
+        );
+      } catch { /* notification center is best-effort */ }
+    }
     updateState.error = null;
     updateState.lastCheckedAt = Date.now();
     updateState.lastFailedAt = 0;
@@ -5896,6 +6077,7 @@ function isModalCloseBlocked(m: ModalMode): boolean {
     m.kind === "add" ||
     m.kind === "rename" ||
     m.kind === "group" ||
+    m.kind === "account-group" ||
     m.kind === "group-knowledge" ||
     m.kind === "brain" ||
     m.kind === "external-agents" ||
@@ -6028,8 +6210,10 @@ async function setModal(
       input.focus();
       input.select();
     }
-  } else if (next.kind === "group") {
-    const input = document.querySelector<HTMLInputElement>("#modal-group-name-input");
+  } else if (next.kind === "group" || next.kind === "account-group") {
+    const input = document.querySelector<HTMLInputElement>(
+      next.kind === "group" ? "#modal-group-name-input" : "#modal-account-group-name-input"
+    );
     if (input) {
       input.focus();
       input.select();
@@ -6038,7 +6222,11 @@ async function setModal(
     document.querySelector<HTMLTextAreaElement>("#modal-group-context-input")?.focus();
   } else if (next.kind === "settings") {
     document.querySelector<HTMLInputElement>("#modal-shortcut-input")?.focus();
-  } else if (next.kind === "remove" || next.kind === "delete-group") {
+  } else if (
+    next.kind === "remove" ||
+    next.kind === "delete-group" ||
+    next.kind === "delete-account-group"
+  ) {
     document.querySelector<HTMLButtonElement>("#modal-confirm-btn")?.focus();
   }
 }
@@ -6121,6 +6309,8 @@ async function callCommand(
       (cmd === "clear_account_data" && modal.kind === "rename") ||
       (cmd === "import_account_cookies" && modal.kind === "rename") ||
       ((cmd === "create_group_chat" || cmd === "update_group_chat") && modal.kind === "group") ||
+      ((cmd === "create_account_group" || cmd === "update_account_group") &&
+        modal.kind === "account-group") ||
       ((cmd === "update_group_knowledge" || cmd === "reset_group_thread_binding") &&
         modal.kind === "group-knowledge") ||
       ((cmd === "upsert_external_agent" || cmd === "delete_external_agent") &&
@@ -6987,6 +7177,26 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
         </label>
         <div class="modal-hint">${tHtml("覆盖协议直聊与群聊 AI 回复，可随时关闭通知或声音；网页模式不触发。")}</div>
       </div>
+      ${state.platform === "android" ? `
+      <div class="setting-field">
+        <div class="setting-field-head">
+          <span class="modal-desc">${tHtml("Slot Keeper 后台保活检查（Android）")}</span>
+        </div>
+        <label class="setting-row" for="modal-slot-keeper-checkbox">
+          <span class="setting-label">${tHtml("开启 Slot Keeper（默认关闭，需手动开启）")}</span>
+          <input id="modal-slot-keeper-checkbox" class="setting-checkbox" type="checkbox" ${modal.slotKeeperEnabled ? "checked" : ""} ${saving || modal.slotKeeperSaving ? "disabled" : ""} />
+        </label>
+        <div class="setting-field-head">
+          <label class="modal-desc" for="modal-slot-keeper-interval">${tHtml("检查间隔")}</label>
+        </div>
+        <select id="modal-slot-keeper-interval" class="modal-input" ${saving || modal.slotKeeperSaving || !modal.slotKeeperEnabled ? "disabled" : ""}>
+          ${[15, 30, 60, 180, 360, 720].map((mins) => `<option value="${mins}" ${(modal as { slotKeeperIntervalMins?: number }).slotKeeperIntervalMins === mins ? "selected" : ""}>${tHtml("{0} 分钟", mins)}</option>`).join("")}
+        </select>
+        <div class="modal-hint">${tHtml("开启后，Android 会在后台定期检查各账号槽位状态（登录失效、额度耗尽、Cookie 即将过期），发现问题时发系统通知。检查基于应用上次打开时保存的状态快照，不含 Cookie、令牌或消息内容；后台无法刷新登录或额度。")}</div>
+        <div class="modal-hint">${tHtml("受 Android 后台限制：间隔最短 15 分钟，Doze 省电、电池优化或应用待机都可能推迟检查，不保证准时；电量低时跳过。可随时在此关闭。")}</div>
+        <div class="modal-hint">${modal.slotKeeperStatus?.lastRunMs ? tHtml("上次检查：{0} · {1}", new Date(modal.slotKeeperStatus.lastRunMs).toLocaleString(), modal.slotKeeperStatus.lastResult ?? "") : tHtml("尚未在后台运行过。")}</div>
+      </div>
+      ` : ""}
     `;
 
     const integrationsTabHtml = !isMobile
@@ -8254,6 +8464,81 @@ function renderModal(state: ManagerSnapshot, provider: ProviderInfo): string {
           ${eModal.error ? `<div id="modal-error-box" class="update-error-box" role="alert">${escapeHtml(tBackend(eModal.error))}</div>` : ""}
           <div class="modal-footer">
             <button id="modal-cancel-btn" class="btn primary" type="button" ${saving ? "disabled" : ""}>${tHtml("完成")}</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+  if (modal.kind === "account-group") {
+    const agModal = modal;
+    const editing = Boolean(agModal.group);
+    const saving = Boolean(agModal.saving);
+    const pickerContent = state.providers
+      .filter((prov) => prov.enabled)
+      .map((prov) => {
+        const accs = state.accounts.filter((a) => a.providerId === prov.id);
+        if (accs.length === 0) return "";
+        return `
+          <div class="group-picker-section">
+            <div class="group-picker-provider">${renderProviderLogo(prov, "group-picker-plogo")}<span>${escapeHtml(localizeProviderShortName(prov))}</span></div>
+            <div class="group-member-list">
+              ${accs
+                .map((acc) => {
+                  const checked = agModal.selectedMembers.some(
+                    (m) => m.providerId === acc.providerId && m.uuid === acc.uuid
+                  );
+                  return `
+                    <button
+                      class="group-member-option ${checked ? "selected" : ""}"
+                      data-toggle-account-group-member="1"
+                      data-member-provider="${escapeHtml(acc.providerId)}"
+                      data-member-uuid="${escapeHtml(acc.uuid)}"
+                      type="button"
+                      ${saving ? "disabled" : ""}
+                    >
+                      <span class="group-check-box">${checked ? "✓" : ""}</span>
+                      ${renderMemberAvatarNode(state, acc, acc.alias, "mini")}
+                      <span class="group-option-meta">
+                        <span class="group-option-name">${escapeHtml(localizeAccountAlias(acc.alias))}</span>
+                      </span>
+                    </button>
+                  `;
+                })
+                .join("")}
+            </div>
+          </div>
+        `;
+      })
+      .filter(Boolean)
+      .join("");
+    return `
+      <div class="${modalOverlayClass()}" role="dialog" aria-modal="true">
+        <div class="modal-card group-modal-card">
+          <div class="modal-title">${editing ? t("编辑账号分组「{0}」", escapeHtml(agModal.group!.name)) : t("新建账号分组")}</div>
+          <input id="modal-account-group-name-input" class="modal-input" maxlength="32" placeholder="${tHtml("分组名称（如：工作、备用）")}" aria-label="${tHtml("账号分组名称")}" value="${escapeHtml(agModal.nameDraft)}" ${saving ? "disabled" : ""} />
+          <div class="modal-desc">${tHtml("选择要放入该分组的账号；同一账号可属于多个分组，分组仅用于整理，不影响登录与对话。")}</div>
+          <div class="group-member-picker">
+            ${pickerContent || `<div class="group-picker-empty">${tHtml("暂无账号，可先创建空分组，之后再添加成员")}</div>`}
+          </div>
+          <div id="modal-account-group-hint" class="modal-hint">${tHtml("已选择 {0} 个账号", agModal.selectedMembers.length)}</div>
+          ${agModal.error ? `<div id="modal-error-box" class="update-error-box" role="alert">${escapeHtml(tBackend(agModal.error))}</div>` : ""}
+          <div class="modal-footer">
+            <button id="modal-cancel-btn" class="btn" type="button" ${saving ? "disabled" : ""}>${tHtml("取消")}</button>
+            <button id="modal-confirm-btn" class="btn primary" type="button" ${saving ? "disabled" : ""}>${saving ? t("保存中...") : editing ? t("保存") : t("创建分组")}</button>
+          </div>
+        </div>
+      </div>
+    `;
+  }
+  if (modal.kind === "delete-account-group") {
+    return `
+      <div class="${modalOverlayClass()}" role="dialog" aria-modal="true">
+        <div class="modal-card">
+          <div class="modal-title">${tHtml("删除账号分组「{0}」", escapeHtml(modal.group.name))}</div>
+          <div class="modal-desc">${tHtml("将删除该分组。分组内的账号与登录状态不受影响。")}</div>
+          <div class="modal-footer">
+            <button id="modal-cancel-btn" class="btn" type="button">${tHtml("取消")}</button>
+            <button id="modal-confirm-btn" class="btn danger" type="button">${tHtml("确认删除")}</button>
           </div>
         </div>
       </div>
@@ -9769,6 +10054,7 @@ function renderMobileMessagesTab(state: ManagerSnapshot): string {
       <div class="mobile-im-title">MuseAIX</div>
       <div class="mobile-im-header-actions">
         <button id="mobile-chat-sort-toggle-btn" class="ghost-icon-btn mobile-sort-btn ${desktopChatSortMode === "recent" ? "active" : ""}" data-chat-sort-toggle="1" type="button" title="${desktopChatSortMode === "recent" ? tHtml("当前：新消息置前（点击切回固定顺序）") : tHtml("当前：固定顺序，可拖动排序（点击切为新消息置前）")}" aria-label="${tHtml("消息列表排序")}">${ICON_SORT}<span>${desktopChatSortMode === "recent" ? tHtml("最近") : tHtml("固定")}</span></button>
+        ${renderNotificationBellButton("ghost-icon-btn notif-bell-btn")}
         <button id="mobile-quick-menu-btn" class="ghost-icon-btn mobile-plus-btn" type="button" title="${tHtml("快捷菜单")}" aria-label="${tHtml("快捷菜单")}">${ICON_PLUS}</button>
       </div>
       ${renderMobileQuickMenu(state)}
@@ -9923,6 +10209,93 @@ function renderMobileContactsTab(state: ManagerSnapshot): string {
     })
     .join("");
 
+  const accountGroups = state.accountGroups ?? [];
+  const matchedAccountGroups = accountGroups.filter((g) => {
+    if (!query) return true;
+    if (g.name.toLowerCase().includes(query)) return true;
+    return g.members.some((m) =>
+      state.accounts.some(
+        (a) =>
+          a.providerId === m.providerId &&
+          a.uuid === m.uuid &&
+          a.alias.toLowerCase().includes(query)
+      )
+    );
+  });
+  const accountGroupsCollapsed = !forceExpand && mobileCollapsedGroups.has("account-groups");
+  const accountGroupsHtml = `
+    <div class="qq-section">
+      <div class="qq-section-head" data-toggle-qq-group="account-groups">
+        <span class="qq-chevron ${accountGroupsCollapsed ? "collapsed" : ""}">▾</span>
+        <span class="qq-section-icon">${ICON_GROUP}</span>
+        <span class="qq-section-title">${tHtml("账号分组")}</span>
+        <span class="qq-section-count">${matchedAccountGroups.length}</span>
+        <button class="qq-head-add-btn" data-create-account-group="1" type="button" title="${tHtml("新建账号分组")}" aria-label="${tHtml("新建账号分组")}">${ICON_PLUS}</button>
+      </div>
+      ${
+        accountGroupsCollapsed
+          ? ""
+          : `<div class="qq-section-body">
+              ${
+                matchedAccountGroups.length === 0
+                  ? `<div class="qq-empty-hint" data-create-account-group="1">${query ? t("无匹配账号分组") : t("暂无账号分组，点击右侧 + 创建")}</div>`
+                  : matchedAccountGroups
+                      .map((g, gIdx) => {
+                        const memberAccs = g.members
+                          .map((m) =>
+                            state.accounts.find(
+                              (a) => a.providerId === m.providerId && a.uuid === m.uuid
+                            )
+                          )
+                          .filter((a): a is AccountRecord => Boolean(a));
+                        const groupKey = `account-group:${g.id}`;
+                        const collapsed = !forceExpand && mobileCollapsedGroups.has(groupKey);
+                        const canReorderGroups = !query && accountGroups.length > 1;
+                        return `
+                          <div class="account-group-block">
+                            <div class="qq-section-head account-group-subhead" data-toggle-qq-group="${escapeHtml(groupKey)}">
+                              <span class="qq-chevron ${collapsed ? "collapsed" : ""}">▾</span>
+                              <span class="qq-section-title">${escapeHtml(g.name)}</span>
+                              <span class="qq-section-count">${memberAccs.length}</span>
+                              ${canReorderGroups ? `
+                                <div class="reorder-stack section-reorder-stack">
+                                  <button class="reorder-btn" data-move-account-group-id="${escapeHtml(g.id)}" data-move-dir="up" title="${tHtml("上移")}" aria-label="${tHtml("上移")}" type="button" ${gIdx === 0 ? "disabled" : ""}>▲</button>
+                                  <button class="reorder-btn" data-move-account-group-id="${escapeHtml(g.id)}" data-move-dir="down" title="${tHtml("下移")}" aria-label="${tHtml("下移")}" type="button" ${gIdx === matchedAccountGroups.length - 1 ? "disabled" : ""}>▼</button>
+                                </div>
+                              ` : ""}
+                              <button class="action-icon-btn" data-edit-account-group-id="${escapeHtml(g.id)}" title="${tHtml("编辑账号分组")}" type="button">${ICON_EDIT}</button>
+                              <button class="action-icon-btn danger" data-delete-account-group-id="${escapeHtml(g.id)}" title="${tHtml("删除账号分组")}" type="button">${ICON_TRASH}</button>
+                            </div>
+                            ${
+                              collapsed
+                                ? ""
+                                : memberAccs.length === 0
+                                  ? `<div class="qq-empty-hint" data-edit-account-group-id="${escapeHtml(g.id)}">${tHtml("暂无成员，点击添加账号")}</div>`
+                                  : memberAccs
+                                      .map((acc, idx) =>
+                                        renderAccountRowHtml(
+                                          state,
+                                          acc,
+                                          idx,
+                                          memberAccs.length,
+                                          true,
+                                          false,
+                                          supportsAccountProxy(state.platform),
+                                          false
+                                        )
+                                      )
+                                      .join("")
+                            }
+                          </div>
+                        `;
+                      })
+                      .join("")
+              }
+            </div>`
+      }
+    </div>
+  `;
+
   const extAgents = state.externalAgents ?? [];
   const filteredExts = query
     ? extAgents.filter(
@@ -9992,6 +10365,7 @@ function renderMobileContactsTab(state: ManagerSnapshot): string {
       <div class="qq-group-list">
         ${groupsHtml}
         ${providerSectionsHtml}
+        ${accountGroupsHtml}
         ${extSectionHtml}
       </div>
     </div>
@@ -11532,6 +11906,23 @@ async function openEditGroupModal(group: GroupChatRecord): Promise<void> {
   });
 }
 
+async function openCreateAccountGroupModal(state: ManagerSnapshot): Promise<void> {
+  await setModal({
+    kind: "account-group",
+    nameDraft: t("分组 {0}", (state.accountGroups ?? []).length + 1),
+    selectedMembers: [],
+  });
+}
+
+async function openEditAccountGroupModal(group: AccountGroupRecord): Promise<void> {
+  await setModal({
+    kind: "account-group",
+    group,
+    nameDraft: group.name,
+    selectedMembers: group.members.map((m) => ({ providerId: m.providerId, uuid: m.uuid })),
+  });
+}
+
 async function openGroupKnowledgeModal(
   group: GroupChatRecord,
   tab: "context" | "skills" | "roles" | "adapters" = "context"
@@ -12013,14 +12404,18 @@ function formatComposerHintText(
       return t("检测到 @全体成员：将按排队限流向全员转发{0}", modeSuffix);
     }
     const inlineCats = new Set(
-      inline.targets
+      [...inline.targets, ...selectedTargets]
         .map((tk) => members.find((m) => sameAccountKey(m.key, tk))?.categoryId)
         .filter((x): x is string => Boolean(x))
     );
     const extraAuto = selectedAutoChannels.filter((c) => !inlineCats.has(c.id));
+    const chipExtraLabels = selectedTargets
+      .filter((tk) => !inline.targets.some((ik) => sameAccountKey(ik, tk)))
+      .map((tk) => members.find((m) => sameAccountKey(m.key, tk))?.alias ?? tk.uuid.slice(0, 6));
+    const allExplicitLabels = [...inline.labels, ...chipExtraLabels];
     if (workflowMode === "review") {
       const reviewLabels = [
-        ...inline.labels.map((l) => `@${l}`),
+        ...allExplicitLabels.map((l) => `@${l}`),
         ...extraAuto.map((c) => t("{0}(自动)", c.label)),
       ];
       if (reviewLabels.length >= 2) {
@@ -12028,11 +12423,11 @@ function formatComposerHintText(
       }
     }
     if (extraAuto.length > 0) {
-      return t("检测到正文 @{0}：将同时转发给 {1}{2}", inline.labels.join("、@"), extraAuto
+      return t("检测到正文 @{0}：将同时转发给 {1}{2}", allExplicitLabels.join("、@"), extraAuto
         .map((c) => t("{0}(自动选号)", c.label))
         .join("、"), modeSuffix);
     }
-    return t("检测到正文 @{0}：将仅转发给被提及成员{1}", inline.labels.join("、@"), modeSuffix);
+    return t("检测到正文 @{0}：将仅转发给被提及成员{1}", allExplicitLabels.join("、@"), modeSuffix);
   }
   const hasExplicit = selectedTargets.length > 0;
   const hasAuto = selectedAutoChannels.length > 0;
@@ -12060,7 +12455,8 @@ function formatComposerHintText(
   if (workflowMode === "a2a_relay") {
     return t("A2A 接力模式：成员回复正文包含 @成员 将自动触发下一跳（上限 {0} 跳）", maxRelayHops);
   }
-  return t("向全体成员发送（输入 @ 可点名，Enter 发送，Shift+Enter 换行）");
+  const allLabels = members.map((m) => `@${m.alias}`).join("、");
+  return t("广播给全体成员（{0} 人）：{1}（点选上方成员或输入 @ 可只发给指定账号）", members.length, allLabels);
 }
 
 function getLatestRoundCompletedReplies(
@@ -12256,7 +12652,7 @@ function renderGroupMessagesHtml(
                           ? `<span class="group-status-pill err">${unconfirmed ? tHtml("提交待确认") : tHtml("发送受阻")}</span>`
                           : "";
             const stagePill = msg.stageLabel
-              ? `<span class="group-stage-pill">${escapeHtml(msg.stageLabel)}</span>`
+              ? `<span class="group-stage-pill">${escapeHtml(tBackend(msg.stageLabel))}</span>`
               : "";
 
             const mediaItems = msg.media ?? [];
@@ -12920,6 +13316,7 @@ function render(): void {
     "modal-im-qq-appid-input",
     "modal-im-qq-secret-input",
     "modal-group-name-input",
+    "modal-account-group-name-input",
     "modal-group-context-input",
     "modal-skill-name-input",
     "modal-skill-desc-input",
@@ -12996,6 +13393,7 @@ function render(): void {
           ${renderGroupRightStage(snapshot)}
           ${renderDesktopNoticeToast(snapshot)}
           ${renderDownloadToast()}
+          ${renderNotificationCenterPanel()}
           ${renderModal(snapshot, provider)}
         </div>
       `;
@@ -13030,6 +13428,7 @@ function render(): void {
           </nav>
           ${renderDesktopNoticeToast(snapshot)}
           ${renderDownloadToast()}
+          ${renderNotificationCenterPanel()}
           ${renderModal(snapshot, provider)}
         </div>
       `;
@@ -13053,6 +13452,7 @@ function render(): void {
         ${renderDesktopControlFloatingBar()}
         ${renderDesktopNoticeToast(snapshot)}
         ${renderDownloadToast()}
+          ${renderNotificationCenterPanel()}
         ${renderModal(snapshot, provider)}
       </div>
     `;
@@ -14612,6 +15012,57 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     });
   });
 
+  document.querySelectorAll<HTMLElement>("[data-create-account-group]").forEach((btn) => {
+    btn.addEventListener("click", async (ev) => {
+      ev.stopPropagation();
+      if (modal.kind !== "none") return;
+      await openCreateAccountGroupModal(state);
+    });
+  });
+
+  document.querySelectorAll<HTMLElement>("[data-edit-account-group-id]").forEach((btn) => {
+    btn.addEventListener("click", async (ev) => {
+      ev.stopPropagation();
+      if (modal.kind !== "none") return;
+      const gid = btn.dataset.editAccountGroupId;
+      const g = (state.accountGroups ?? []).find((x) => x.id === gid);
+      if (g) {
+        await openEditAccountGroupModal(g);
+      }
+    });
+  });
+
+  document.querySelectorAll<HTMLElement>("[data-delete-account-group-id]").forEach((btn) => {
+    btn.addEventListener("click", async (ev) => {
+      ev.stopPropagation();
+      if (modal.kind !== "none") return;
+      const gid = btn.dataset.deleteAccountGroupId;
+      const g = (state.accountGroups ?? []).find((x) => x.id === gid);
+      if (g) {
+        await setModal({ kind: "delete-account-group", group: g });
+      }
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>("[data-move-account-group-id]").forEach((btn) => {
+    btn.addEventListener("click", async (ev) => {
+      ev.stopPropagation();
+      if (modal.kind !== "none" || state.conflicts.length > 0) return;
+      const gid = btn.dataset.moveAccountGroupId;
+      const dir = btn.dataset.moveDir;
+      if (!gid || (dir !== "up" && dir !== "down")) return;
+      const ordered = (state.accountGroups ?? []).map((g) => g.id);
+      const idx = ordered.indexOf(gid);
+      if (idx === -1) return;
+      const targetIdx = dir === "up" ? idx - 1 : idx + 1;
+      if (targetIdx < 0 || targetIdx >= ordered.length) return;
+      [ordered[idx], ordered[targetIdx]] = [ordered[targetIdx], ordered[idx]];
+      await callCommand("reorder_account_groups", {
+        orderedGroupIds: ordered,
+      });
+    });
+  });
+
   document.querySelectorAll<HTMLElement>("[data-select-group-id]").forEach((row) => {
     row.addEventListener("click", async (ev) => {
       if (
@@ -15412,7 +15863,8 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
     const inline = extractComposerAtMentions(combinedContent, membersForMention);
     let chosenAutoChannels: string[] = [];
     if (!inline.isAll) {
-      const explicitForConflict = inline.hasMention ? inline.targets : chosen;
+      // MSG-01: mention teks + chip penerima adalah union pilihan eksplisit.
+      const explicitForConflict = [...inline.targets, ...chosen];
       const conflictCats = new Set(
         explicitForConflict.map((t) => resolveMemberCategory(state, t).id)
       );
@@ -15963,6 +16415,10 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       replySoundCustomDataUrl: state.settings.replySoundCustomDataUrl ?? null,
       clearReplySoundCustom: false,
       notifyOnlyWhenBackground: Boolean(state.settings.notifyOnlyWhenBackground),
+      slotKeeperEnabled: Boolean(state.settings.slotKeeperEnabled),
+      slotKeeperIntervalMins: Math.max(15, Math.min(1440, state.settings.slotKeeperIntervalMins ?? 60)),
+      slotKeeperStatus: null,
+      slotKeeperSaving: false,
       bridgeEnabled: Boolean(bridgeCfg?.enabled),
       bridgePort: bridgeCfg?.port && bridgeCfg.port >= 1024 ? bridgeCfg.port : 17865,
       bridgeMaxSteps: bridgeCfg?.maxAgentSteps && bridgeCfg.maxAgentSteps >= 1 ? bridgeCfg.maxAgentSteps : 12,
@@ -15979,6 +16435,16 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       imWechatQrPolling: false,
     };
     await setModal(openingModal);
+    if (state.platform === "android") {
+      invoke<SlotKeeperStatus>("get_slot_keeper_status")
+        .then((st) => {
+          if (modal === openingModal && modal.kind === "settings") {
+            modal.slotKeeperStatus = st;
+            render();
+          }
+        })
+        .catch(() => {});
+    }
     if (!isMobilePlatform(state.platform)) {
       invoke<BrowserBridgeStatus>("get_browser_bridge_status")
         .then((st) => {
@@ -16090,6 +16556,80 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
 
   document.querySelector("#sync-btn")?.addEventListener("click", () => {
     void openSyncModal();
+  });
+
+  // MSG-02 Notification Center
+  document.querySelector("#notification-center-btn")?.addEventListener("click", () => {
+    notificationCenterOpen = !notificationCenterOpen;
+    if (notificationCenterOpen) {
+      void refreshNotificationCenter();
+    } else {
+      rerenderPreservingScroll();
+    }
+  });
+  document.querySelector("#notification-center-backdrop")?.addEventListener("click", () => {
+    notificationCenterOpen = false;
+    rerenderPreservingScroll();
+  });
+  document.querySelector("#notif-mark-all-btn")?.addEventListener("click", async () => {
+    try {
+      notificationCenter = await invoke<NotificationCenterState>("mark_all_notifications_read");
+    } catch { /* keep current state */ }
+    rerenderPreservingScroll();
+  });
+  document.querySelector("#notif-clear-btn")?.addEventListener("click", async () => {
+    try {
+      notificationCenter = await invoke<NotificationCenterState>("clear_notifications");
+    } catch { /* keep current state */ }
+    rerenderPreservingScroll();
+  });
+  document.querySelectorAll<HTMLElement>("[data-notif-delete]").forEach((el) => {
+    el.addEventListener("click", async (ev) => {
+      ev.stopPropagation();
+      try {
+        notificationCenter = await invoke<NotificationCenterState>("delete_notification", {
+          id: el.dataset.notifDelete,
+        });
+      } catch { /* keep current state */ }
+      rerenderPreservingScroll();
+    });
+  });
+  document.querySelectorAll<HTMLElement>(".notif-center-item").forEach((el) => {
+    el.addEventListener("click", async () => {
+      const item = notificationCenter.items.find((n) => n.id === el.dataset.notifId);
+      if (!item) return;
+      try {
+        notificationCenter = await invoke<NotificationCenterState>("mark_notification_read", {
+          id: item.id,
+        });
+      } catch { /* keep current state */ }
+      notificationCenterOpen = false;
+      if (item.kind === "group" && item.groupId) {
+        viewMode = "groups";
+        if (snapshot && isMobilePlatform(snapshot.platform)) {
+          mobileTab = "messages";
+          mobileGroupListOpen = false;
+        } else {
+          desktopTab = "chats";
+        }
+        await callCommand("select_group_chat", { groupId: item.groupId });
+      } else if (
+        (item.kind === "direct" || item.kind === "alert") &&
+        item.providerId &&
+        item.accountUuid
+      ) {
+        viewMode = "provider";
+        if (snapshot && !isMobilePlatform(snapshot.platform)) {
+          desktopTab = "chats";
+        }
+        await callCommand("switch_account", {
+          providerId: item.providerId,
+          uuid: item.accountUuid,
+        });
+      } else {
+        rerenderPreservingScroll();
+      }
+    });
   });
 
   document.querySelector("#sync-account-picker-toggle")?.addEventListener("click", () => {
@@ -19532,6 +20072,56 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       modal.notifyOnlyWhenBackground = (ev.currentTarget as HTMLInputElement).checked;
     }
   });
+  // SLOT-01: applies immediately (not via the modal save button) so the
+  // WorkManager schedule and the stored setting never drift apart.
+  const applySlotKeeper = async () => {
+    const currentModal = modal;
+    if (currentModal.kind !== "settings" || currentModal.slotKeeperSaving) return;
+    currentModal.slotKeeperSaving = true;
+    currentModal.error = undefined;
+    render();
+    try {
+      const st = await invoke<SlotKeeperStatus>("set_slot_keeper", {
+        enabled: currentModal.slotKeeperEnabled,
+        intervalMins: currentModal.slotKeeperIntervalMins,
+      });
+      if (modal === currentModal && modal.kind === "settings") {
+        modal.slotKeeperStatus = st;
+        modal.slotKeeperEnabled = st.enabled;
+        modal.slotKeeperIntervalMins = st.intervalMins;
+      }
+      if (snapshot) {
+        snapshot = {
+          ...snapshot,
+          settings: {
+            ...snapshot.settings,
+            slotKeeperEnabled: st.enabled,
+            slotKeeperIntervalMins: st.intervalMins,
+          },
+        };
+      }
+    } catch (err) {
+      if (modal === currentModal && modal.kind === "settings") {
+        modal.error = String(err);
+        modal.slotKeeperEnabled = Boolean(snapshot?.settings.slotKeeperEnabled);
+      }
+    } finally {
+      if (modal === currentModal && modal.kind === "settings") {
+        modal.slotKeeperSaving = false;
+        render();
+      }
+    }
+  };
+  document.querySelector<HTMLInputElement>("#modal-slot-keeper-checkbox")?.addEventListener("change", (ev) => {
+    if (modal.kind !== "settings") return;
+    modal.slotKeeperEnabled = (ev.currentTarget as HTMLInputElement).checked;
+    void applySlotKeeper();
+  });
+  document.querySelector<HTMLSelectElement>("#modal-slot-keeper-interval")?.addEventListener("change", (ev) => {
+    if (modal.kind !== "settings") return;
+    modal.slotKeeperIntervalMins = Number((ev.currentTarget as HTMLSelectElement).value) || 60;
+    void applySlotKeeper();
+  });
   document.querySelector("#modal-test-notify-btn")?.addEventListener("click", async () => {
     const currentModal = modal;
     if (currentModal.kind !== "settings" || currentModal.saving) return;
@@ -19882,6 +20472,38 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       document.querySelector("#modal-error-box")?.remove();
     });
   });
+
+  document
+    .querySelectorAll<HTMLButtonElement>("[data-toggle-account-group-member]")
+    .forEach((btn) => {
+      btn.addEventListener("click", () => {
+        if (modal.kind !== "account-group" || modal.saving) return;
+        const pid = btn.dataset.memberProvider;
+        const uuid = btn.dataset.memberUuid;
+        if (!pid || !uuid) return;
+        const idx = modal.selectedMembers.findIndex(
+          (m) => m.providerId === pid && m.uuid === uuid
+        );
+        let nowChecked = false;
+        if (idx >= 0) {
+          modal.selectedMembers.splice(idx, 1);
+        } else {
+          modal.selectedMembers.push({ providerId: pid, uuid });
+          nowChecked = true;
+        }
+        modal.error = undefined;
+        btn.classList.toggle("selected", nowChecked);
+        const checkBoxEl = btn.querySelector<HTMLElement>(".group-check-box");
+        if (checkBoxEl) {
+          checkBoxEl.textContent = nowChecked ? "✓" : "";
+        }
+        const hintEl = document.querySelector<HTMLElement>("#modal-account-group-hint");
+        if (hintEl) {
+          hintEl.textContent = t("已选择 {0} 个账号", modal.selectedMembers.length);
+        }
+        document.querySelector("#modal-error-box")?.remove();
+      });
+    });
 
   const commitKnowledgeSkillDraft = (
     kModal: Extract<ModalMode, { kind: "group-knowledge" }>
@@ -20868,7 +21490,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
 
   document
     .querySelectorAll<HTMLInputElement>(
-      "#modal-alias-input, #modal-proxy-input, #modal-timezone-input, #modal-shortcut-input, #modal-group-name-input"
+      "#modal-alias-input, #modal-proxy-input, #modal-timezone-input, #modal-shortcut-input, #modal-group-name-input, #modal-account-group-name-input"
     )
     .forEach((input) => {
       input.addEventListener("input", () => {
@@ -20886,7 +21508,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
             modal.error = undefined;
             document.querySelector("#modal-error-box")?.remove();
           }
-        } else if (modal.kind === "group") {
+        } else if (modal.kind === "group" || modal.kind === "account-group") {
           modal.nameDraft = input.value;
           if (modal.error) {
             modal.error = undefined;
@@ -20909,6 +21531,7 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
             (modal.kind === "add" ||
               modal.kind === "rename" ||
               modal.kind === "group" ||
+              modal.kind === "account-group" ||
               modal.kind === "settings") &&
             modal.saving
           ) {
@@ -21168,6 +21791,38 @@ function bindEvents(state: ManagerSnapshot, provider: ProviderInfo): void {
       if (saved && modal === currentModal) {
         await setModal({ kind: "none" });
       }
+    } else if (currentModal.kind === "account-group") {
+      if (currentModal.saving) return;
+      currentModal.error = undefined;
+      currentModal.saving = true;
+      render();
+      let saved = false;
+      try {
+        if (currentModal.group) {
+          saved = await callCommand("update_account_group", {
+            groupId: currentModal.group.id,
+            name: currentModal.nameDraft.trim(),
+            members: currentModal.selectedMembers,
+          });
+        } else {
+          saved = await callCommand("create_account_group", {
+            name: currentModal.nameDraft.trim(),
+            members: currentModal.selectedMembers,
+          });
+        }
+      } finally {
+        currentModal.saving = false;
+        if (modal === currentModal && !saved) {
+          render();
+          document.querySelector("#modal-error-box")?.scrollIntoView({ block: "nearest" });
+        }
+      }
+      if (saved && modal === currentModal) {
+        await setModal({ kind: "none" });
+      }
+    } else if (currentModal.kind === "delete-account-group") {
+      await setModal({ kind: "none" });
+      await callCommand("delete_account_group", { groupId: currentModal.group.id });
     } else if (currentModal.kind === "delete-group") {
       await setModal({ kind: "none" });
       await callCommand("delete_group_chat", { groupId: currentModal.group.id });
@@ -22159,12 +22814,17 @@ async function bootstrap(): Promise<void> {
     }
   };
 
+  void refreshNotificationCenter(false).then(() => rerenderPreservingScroll());
+
   await listen<NotificationClickTarget>("notification-open-target", (event) => {
     void navigateNotificationTarget(event.payload);
   });
 
   await listen<AiReplyNotificationPayload>("ai-reply-notify", (event) => {
     const p = event.payload;
+    if (p.kind !== "test") {
+      void refreshNotificationCenter();
+    }
     const isFocused = Boolean(p.windowFocused) || document.hasFocus();
     const viewingSameGroup = Boolean(
       snapshot &&
@@ -22452,6 +23112,14 @@ async function bootstrap(): Promise<void> {
     return;
   }
   document.documentElement.dataset.platform = snapshot.platform;
+  // SLOT-01: refresh the Slot Keeper snapshot/schedule on every app
+  // start while enabled, so the background check sees current state.
+  if (snapshot.platform === "android" && snapshot.settings.slotKeeperEnabled) {
+    void invoke("set_slot_keeper", {
+      enabled: true,
+      intervalMins: snapshot.settings.slotKeeperIntervalMins ?? 60,
+    }).catch(() => {});
+  }
   syncAndroidDocumentZoom(clampUiZoomPercent(snapshot.settings.uiZoomPercent));
   applyTheme();
   applyAppearance();
