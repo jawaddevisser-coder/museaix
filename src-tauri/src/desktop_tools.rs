@@ -375,12 +375,12 @@ pub fn build_mobile_webview_desktop_bridge_js(remote_hosts: &[(String, String, S
       var card = ensureCardHost(el);
       card.innerHTML = '';
       var span = document.createElement('span');
-      span.textContent = '💻 正在远程电脑执行：' + formatBatchSummary(info.items) + ' …';
+      span.textContent = '💻 Menjalankan di komputer remote: ' + formatBatchSummary(info.items) + ' …';
       card.appendChild(span);
       pendingRequests.set(reqId, {{ card: card, info: info }});
       if (!postToNative(reqId, info.rawJson)) {{
         pendingRequests.delete(reqId);
-        card.textContent = '❌ 无法连接叠号原生控制桥';
+        card.textContent = '❌ Tidak dapat terhubung ke bridge kontrol native MuseAIX';
       }}
     }}
 
@@ -389,23 +389,23 @@ pub fn build_mobile_webview_desktop_bridge_js(remote_hosts: &[(String, String, S
       card.innerHTML = '';
       var label = document.createElement('div');
       label.style.cssText = 'font-weight:600;margin-bottom:6px;word-break:break-word;';
-      label.textContent = (isBaseline ? '💻 电脑操作指令：' : '⚠️ 需原生弹窗确认在电脑执行：') + formatBatchSummary(info.items);
+      label.textContent = (isBaseline ? '💻 Instruksi operasi komputer: ' : '⚠️ Perlu konfirmasi popup native untuk menjalankan di komputer: ') + formatBatchSummary(info.items);
       card.appendChild(label);
       var row = document.createElement('div');
       row.style.cssText = 'display:flex;gap:8px;flex-wrap:wrap;';
       var btnOk = document.createElement('button');
       btnOk.type = 'button';
-      btnOk.textContent = isBaseline ? '在电脑上执行' : '请求执行';
+      btnOk.textContent = isBaseline ? 'Jalankan di komputer' : 'Minta eksekusi';
       btnOk.style.cssText = 'padding:5px 10px;border:none;border-radius:7px;background:#2563eb;color:#fff;font-size:12px;font-weight:600;cursor:pointer;';
       btnOk.onclick = function() {{
         triggerExecute(el, info);
       }};
       var btnCancel = document.createElement('button');
       btnCancel.type = 'button';
-      btnCancel.textContent = '忽略';
+      btnCancel.textContent = 'Abaikan';
       btnCancel.style.cssText = 'padding:5px 10px;border:1px solid #cbd5e1;border-radius:7px;background:#fff;color:#475569;font-size:12px;cursor:pointer;';
       btnCancel.onclick = function() {{
-        card.textContent = '已忽略该电脑指令';
+        card.textContent = 'Instruksi komputer ini diabaikan';
       }};
       row.appendChild(btnOk);
       row.appendChild(btnCancel);
@@ -540,9 +540,9 @@ pub fn build_mobile_webview_desktop_bridge_js(remote_hosts: &[(String, String, S
     window.__diehaoOnDesktopResult = function(requestId, res) {{
       var entry = pendingRequests.get(requestId);
       pendingRequests.delete(requestId);
-      var summary = (res && res.summaryText) ? String(res.summaryText) : '已执行完成';
+      var summary = (res && res.summaryText) ? String(res.summaryText) : 'Selesai dijalankan';
       var ok = !!(res && res.ok);
-      var hostName = (res && res.hostName) ? String(res.hostName) : '远程电脑';
+      var hostName = (res && res.hostName) ? String(res.hostName) : 'Komputer remote';
       if (entry && entry.card) {{
         var card = entry.card;
         card.innerHTML = '';
@@ -550,7 +550,7 @@ pub fn build_mobile_webview_desktop_bridge_js(remote_hosts: &[(String, String, S
         card.style.background = ok ? 'rgba(240,253,244,0.95)' : 'rgba(254,242,242,0.95)';
         var head = document.createElement('div');
         head.style.cssText = 'font-weight:600;margin-bottom:4px;';
-        head.textContent = ok ? ('✓ 已在 ' + hostName + ' 执行') : ('✗ ' + hostName + ' 执行失败');
+        head.textContent = ok ? ('✓ Telah dijalankan di ' + hostName') : ('✗ ' + hostName + ' gagal dijalankan');
         card.appendChild(head);
         var pre = document.createElement('pre');
         pre.style.cssText = 'margin:4px 0;padding:6px;border-radius:6px;background:rgba(15,23,42,0.06);white-space:pre-wrap;word-break:break-word;max-height:140px;overflow:auto;font-size:11px;';
@@ -561,10 +561,10 @@ pub fn build_mobile_webview_desktop_bridge_js(remote_hosts: &[(String, String, S
         tip.style.cssText = 'display:flex;gap:8px;align-items:center;margin-top:4px;';
         var statusTxt = document.createElement('span');
         statusTxt.style.cssText = 'font-size:11px;color:#475569;flex:1;';
-        statusTxt.textContent = autoFilled ? '已回传给当前对话继续分析' : '未识别到发送按钮，请点右侧按钮填入';
+        statusTxt.textContent = autoFilled ? 'Telah dikirim kembali ke percakapan ini untuk dianalisis lebih lanjut' : 'Tombol kirim tidak terdeteksi; klik tombol di kanan untuk mengisi';
         var fillBtn = document.createElement('button');
         fillBtn.type = 'button';
-        fillBtn.textContent = '填入输入框';
+        fillBtn.textContent = 'Isi ke kolom input';
         fillBtn.style.cssText = 'padding:3px 8px;border:1px solid #cbd5e1;border-radius:6px;background:#fff;font-size:11px;cursor:pointer;';
         fillBtn.onclick = function() {{ fillInputElement(findChatInput(), summary); }};
         tip.appendChild(statusTxt);
@@ -582,7 +582,7 @@ pub fn build_mobile_webview_desktop_bridge_js(remote_hosts: &[(String, String, S
       pill.style.cssText = 'position:fixed;top:10px;right:10px;z-index:99999;font-family:-apple-system,BlinkMacSystemFont,sans-serif;';
       var btn = document.createElement('button');
       btn.type = 'button';
-      btn.textContent = '💻 ' + window.__diehaoDesktopHosts.length + '台电脑在线';
+      btn.textContent = '💻 ' + window.__diehaoDesktopHosts.length + ' komputer online';
       btn.style.cssText = 'padding:4px 9px;border-radius:999px;border:1px solid rgba(37,99,235,0.35);background:rgba(255,255,255,0.9);backdrop-filter:blur(8px);color:#1d4ed8;font-size:11px;font-weight:600;box-shadow:0 2px 8px rgba(0,0,0,0.08);cursor:pointer;';
       var pop = document.createElement('div');
       pop.style.cssText = 'display:none;margin-top:6px;width:230px;padding:10px;border-radius:12px;border:1px solid #e2e8f0;background:#fff;box-shadow:0 8px 24px rgba(15,23,42,0.16);color:#0f172a;font-size:12px;';
@@ -591,7 +591,7 @@ pub fn build_mobile_webview_desktop_bridge_js(remote_hosts: &[(String, String, S
       }};
       var popTitle = document.createElement('div');
       popTitle.style.cssText = 'font-weight:600;margin-bottom:4px;';
-      popTitle.textContent = '可远程操控的在线电脑';
+      popTitle.textContent = 'Komputer online yang dapat dikontrol dari jauh';
       pop.appendChild(popTitle);
       window.__diehaoDesktopHosts.forEach(function(h) {{
         var row = document.createElement('div');
@@ -601,7 +601,7 @@ pub fn build_mobile_webview_desktop_bridge_js(remote_hosts: &[(String, String, S
       }});
       var injectBtn = document.createElement('button');
       injectBtn.type = 'button';
-      injectBtn.textContent = '插入控电脑指令到输入框';
+      injectBtn.textContent = 'Sisipkan instruksi kontrol komputer ke kolom input';
       injectBtn.style.cssText = 'margin-top:8px;width:100%;padding:6px;border:none;border-radius:8px;background:#2563eb;color:#fff;font-size:12px;font-weight:600;cursor:pointer;';
       injectBtn.onclick = function() {{
         var inp = findChatInput();
@@ -980,13 +980,13 @@ pub fn detect_sensitive_file_path(path: &std::path::Path) -> Option<&'static str
 
   for seg in &components {
     match seg.as_str() {
-      ".ssh" => return Some("SSH 密钥目录"),
-      ".gnupg" => return Some("GPG 密钥目录"),
-      ".aws" => return Some("AWS 凭据目录"),
-      ".kube" => return Some("Kubernetes 配置目录"),
-      ".azure" => return Some("Azure 凭据目录"),
-      ".docker" => return Some("Docker 凭据目录"),
-      "keychains" => return Some("系统钥匙串目录"),
+      ".ssh" => return Some("folder kunci SSH"),
+      ".gnupg" => return Some("folder kunci GPG"),
+      ".aws" => return Some("folder kredensial AWS"),
+      ".kube" => return Some("folder konfigurasi Kubernetes"),
+      ".azure" => return Some("folder kredensial Azure"),
+      ".docker" => return Some("folder kredensial Docker"),
+      "keychains" => return Some("folder keychain sistem"),
       _ => {}
     }
   }
@@ -996,7 +996,7 @@ pub fn detect_sensitive_file_path(path: &std::path::Path) -> Option<&'static str
     || normalized.ends_with("etc/gshadow")
     || normalized.ends_with("etc/sudoers")
   {
-    return Some("系统敏感权限文件");
+    return Some("berkas izin sensitif sistem");
   }
 
   if let Some(fname) = path
@@ -1018,7 +1018,7 @@ pub fn detect_sensitive_file_path(path: &std::path::Path) -> Option<&'static str
         | "login data"
         | "cookies"
     ) {
-      return Some("敏感凭据或密钥文件");
+      return Some("berkas kredensial atau kunci sensitif");
     }
     if fname == ".env"
       || (fname.starts_with(".env.")
@@ -1027,7 +1027,7 @@ pub fn detect_sensitive_file_path(path: &std::path::Path) -> Option<&'static str
           ".env.example" | ".env.sample" | ".env.template"
         ))
     {
-      return Some("环境变量密钥文件 (.env)");
+      return Some("berkas kunci variabel lingkungan (.env)");
     }
   }
   None
@@ -1068,7 +1068,7 @@ pub fn summarize_tool_call(name: &str, args: &Value) -> String {
       let action = args.get("action").and_then(|v| v.as_str()).unwrap_or("click");
       let x = args.get("x").and_then(|v| v.as_f64()).unwrap_or(0.0);
       let y = args.get("y").and_then(|v| v.as_f64()).unwrap_or(0.0);
-      format!("鼠标操作 {action} ({x:.0}, {y:.0})")
+      format!("Operasi mouse {action} ({x:.0}, {y:.0})")
     }
     "desktop_keyboard" => {
       let action = args.get("action").and_then(|v| v.as_str()).unwrap_or("type");
@@ -1078,7 +1078,7 @@ pub fn summarize_tool_call(name: &str, args: &Value) -> String {
           .and_then(|v| v.as_array())
           .map(|arr| arr.iter().filter_map(|k| k.as_str()).collect())
           .unwrap_or_default();
-        format!("快捷键 {}", keys.join(" + "))
+        format!("Pintasan {}", keys.join(" + "))
       } else {
         let text: String = args
           .get("text")
@@ -1087,14 +1087,14 @@ pub fn summarize_tool_call(name: &str, args: &Value) -> String {
           .chars()
           .take(40)
           .collect();
-        format!("键盘输入「{text}」")
+        format!("Input keyboard “{text}”")
       }
     }
     "desktop_clipboard" => {
       let action = args.get("action").and_then(|v| v.as_str()).unwrap_or("read");
       if action == "write_image" {
         let path = args.get("path").and_then(|v| v.as_str()).unwrap_or("");
-        format!("写入图片到剪贴板：{path}")
+        format!("Tulis gambar ke clipboard: {path}")
       } else if action == "write" {
         let text: String = args
           .get("text")
@@ -1103,19 +1103,19 @@ pub fn summarize_tool_call(name: &str, args: &Value) -> String {
           .chars()
           .take(40)
           .collect();
-        format!("写入剪贴板「{text}」")
+        format!("Tulis ke clipboard “{text}”")
       } else {
-        "读取剪贴板".to_string()
+        "Baca clipboard".to_string()
       }
     }
     "desktop_open" => {
       let target = args.get("target").and_then(|v| v.as_str()).unwrap_or("");
-      format!("打开应用/链接：{target}")
+      format!("Buka aplikasi/tautan: {target}")
     }
     "desktop_file" => {
       let action = args.get("action").and_then(|v| v.as_str()).unwrap_or("read");
       let path = args.get("path").and_then(|v| v.as_str()).unwrap_or("");
-      format!("文件操作 {action}：{path}")
+      format!("Operasi berkas {action}: {path}")
     }
     "desktop_browser" => {
       let action = args.get("action").and_then(|v| v.as_str()).unwrap_or("fetch");
@@ -1124,7 +1124,7 @@ pub fn summarize_tool_call(name: &str, args: &Value) -> String {
       } else {
         args.get("url").and_then(|v| v.as_str()).unwrap_or("")
       };
-      format!("后台浏览 {action}：{detail}")
+      format!("Penelusuran latar {action}: {detail}")
     }
     "desktop_shell" => {
       let cmd: String = args
@@ -1134,15 +1134,15 @@ pub fn summarize_tool_call(name: &str, args: &Value) -> String {
         .chars()
         .take(120)
         .collect();
-      format!("执行终端命令：\n{cmd}")
+      format!("Jalankan perintah terminal:\n{cmd}")
     }
-    "desktop_ui_tree" => "读取前台控件树".to_string(),
-    "desktop_screenshot" => "截取屏幕".to_string(),
+    "desktop_ui_tree" => "Baca pohon kontrol jendela depan".to_string(),
+    "desktop_screenshot" => "Ambil tangkapan layar".to_string(),
     "desktop_send_file" => {
       let path = args.get("path").and_then(|v| v.as_str()).unwrap_or("");
-      format!("发送文件到当前聊天：{path}")
+      format!("Kirim berkas ke obrolan ini: {path}")
     }
-    _ => format!("桌面工具 {name}"),
+    _ => format!("Alat desktop {name}"),
   }
 }
 
@@ -1171,7 +1171,7 @@ pub fn evaluate_app_guard(
     }
     if (!name_l.is_empty() && name_l.contains(&b)) || (!id_l.is_empty() && id_l.contains(&b)) {
       return Err(format!(
-        "前台应用「{app_name}」({app_id}) 命中安全黑名单「{blocked}」，已阻止操控"
+        "Aplikasi depan “{app_name}” ({app_id}) masuk daftar blokir keamanan “{blocked}”; kontrol diblokir"
       ));
     }
   }
@@ -1187,7 +1187,7 @@ pub fn evaluate_app_guard(
     });
     if !matched {
       return Err(format!(
-        "前台应用「{app_name}」({app_id}) 不在允许操控白名单内，已阻止操控"
+        "Aplikasi depan “{app_name}” ({app_id}) tidak ada dalam daftar izin kontrol; kontrol diblokir"
       ));
     }
   }
@@ -1205,7 +1205,7 @@ pub fn check_permissions() -> DesktopPermissionStatus {
 
 #[cfg(not(desktop))]
 pub fn open_permission_settings(_kind: &str) -> Result<(), String> {
-  Err("移动端不支持桌面控制权限设置".to_string())
+  Err("Pengaturan izin Kontrol Desktop tidak didukung di perangkat seluler".to_string())
 }
 
 #[cfg(desktop)]
@@ -1262,7 +1262,7 @@ mod desktop_impl {
         }
         _ => "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility",
       };
-      open::that(url).map_err(|e| format!("打开系统设置失败: {e}"))
+      open::that(url).map_err(|e| format!("Gagal membuka pengaturan sistem: {e}"))
     }
     #[cfg(not(target_os = "macos"))]
     {
@@ -1332,15 +1332,15 @@ mod desktop_impl {
     if let Some((name, app_id)) = get_foreground_app_info() {
       evaluate_app_guard(&name, &app_id, settings)?;
     } else if !settings.app_allowlist.is_empty() {
-      return Err("无法识别当前前台应用，基于应用白名单已阻止本次操作".to_string());
+      return Err("Tidak dapat mengenali aplikasi depan saat ini; operasi diblokir berdasarkan daftar izin aplikasi".to_string());
     }
     Ok(())
   }
 
   fn primary_monitor_bounds(display_index: usize) -> Result<xcap::Monitor, String> {
-    let monitors = xcap::Monitor::all().map_err(|e| format!("枚举显示器失败: {e}"))?;
+    let monitors = xcap::Monitor::all().map_err(|e| format!("Gagal mendaftar monitor: {e}"))?;
     if monitors.is_empty() {
-      return Err("未检测到可用显示器".to_string());
+      return Err("Tidak ada monitor yang tersedia terdeteksi".to_string());
     }
     if let Some(m) = monitors.get(display_index) {
       return Ok(m.clone());
@@ -1437,11 +1437,11 @@ if (!procs || procs.length === 0) {{ JSON.stringify({{ error: 'no frontmost app'
       let out = std::process::Command::new("osascript")
         .args(["-l", "JavaScript", "-e", &jxa])
         .output()
-        .map_err(|e| format!("读取 macOS 控件树失败: {e}"))?;
+        .map_err(|e| format!("Gagal membaca pohon kontrol macOS: {e}"))?;
       if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
         return Err(format!(
-          "读取控件树失败（请确认已授予辅助功能权限）: {}",
+          "Gagal membaca pohon kontrol (pastikan izin Aksesibilitas telah diberikan): {}",
           err.trim()
         ));
       }
@@ -1497,10 +1497,10 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
         .args(["-NoProfile", "-Command", &ps])
         .creation_flags(0x08000000)
         .output()
-        .map_err(|e| format!("读取 Windows 控件树失败: {e}"))?;
+        .map_err(|e| format!("Gagal membaca pohon kontrol Windows: {e}"))?;
       if !out.status.success() {
         let err = String::from_utf8_lossy(&out.stderr);
-        return Err(format!("读取 Windows 控件树失败: {}", err.trim()));
+        return Err(format!("Gagal membaca pohon kontrol Windows: {}", err.trim()));
       }
       Ok(String::from_utf8_lossy(&out.stdout).trim().to_string())
     }
@@ -1550,7 +1550,7 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
         if let (Some(ch), None) = (chars.next(), chars.next()) {
           Ok(Key::Unicode(ch))
         } else {
-          Err(format!("不支持的按键名称: {raw}"))
+          Err(format!("Nama tombol tidak didukung: {raw}"))
         }
       }
     }
@@ -1586,7 +1586,7 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
     {
       let payload = unsafe { Box::from_raw(ctx.cast::<Payload<T, F>>()) };
       let res = std::panic::catch_unwind(std::panic::AssertUnwindSafe(payload.func))
-        .map_err(|_| "macOS 主线程执行输入控制发生异常".to_string());
+        .map_err(|_| "Thread utama macOS mengalami kesalahan saat menjalankan kontrol input".to_string());
       let _ = payload.tx.send(res);
     }
     let (tx, rx) = std::sync::mpsc::sync_channel(1);
@@ -1599,7 +1599,7 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
       );
     }
     rx.recv_timeout(Duration::from_secs(10))
-      .map_err(|_| "等待 macOS 主线程执行键鼠控制超时".to_string())?
+      .map_err(|_| "Waktu tunggu thread utama macOS menjalankan kontrol keyboard/mouse habis".to_string())?
   }
 
   #[cfg(not(target_os = "macos"))]
@@ -1637,7 +1637,7 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
         let monitor = primary_monitor_bounds(display_idx)?;
         let rgba = monitor
           .capture_image()
-          .map_err(|e| format!("屏幕截图失败（请检查屏幕录制权限）: {e}"))?;
+          .map_err(|e| format!("Gagal mengambil tangkapan layar (periksa izin Perekaman Layar): {e}"))?;
         let orig_w = rgba.width();
         let orig_h = rgba.height();
         let dyn_img = DynamicImage::ImageRgba8(rgba);
@@ -1652,7 +1652,7 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
         let mut encoder = JpegEncoder::new_with_quality(&mut jpeg_buf, 72);
         encoder
           .encode_image(&rgb)
-          .map_err(|e| format!("压缩截图失败: {e}"))?;
+          .map_err(|e| format!("Gagal mengompres tangkapan layar: {e}"))?;
         let b64 = base64::engine::general_purpose::STANDARD.encode(&jpeg_buf);
         let fg = get_foreground_app_info()
           .map(|(n, id)| format!("{n} ({id})"))
@@ -1700,55 +1700,55 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
         let delta = args.get("delta").and_then(|v| v.as_i64()).unwrap_or(3) as i32;
         run_on_macos_main_thread(move || -> Result<DesktopToolOutput, String> {
           let mut enigo =
-            Enigo::new(&Settings::default()).map_err(|e| format!("初始化键鼠控制器失败: {e}"))?;
+            Enigo::new(&Settings::default()).map_err(|e| format!("Gagal menginisialisasi pengontrol keyboard/mouse: {e}"))?;
           enigo
             .move_mouse(abs_x, abs_y, Coordinate::Abs)
-            .map_err(|e| format!("移动鼠标失败: {e}"))?;
+            .map_err(|e| format!("Gagal menggerakkan mouse: {e}"))?;
           match action.as_str() {
             "move" => {}
             "click" => {
               enigo
                 .button(Button::Left, Direction::Click)
-                .map_err(|e| format!("鼠标点击失败: {e}"))?;
+                .map_err(|e| format!("Gagal mengklik mouse: {e}"))?;
             }
             "double_click" => {
               enigo
                 .button(Button::Left, Direction::Click)
-                .map_err(|e| format!("鼠标双击失败: {e}"))?;
+                .map_err(|e| format!("Gagal mengklik dua kali mouse: {e}"))?;
               std::thread::sleep(Duration::from_millis(60));
               enigo
                 .button(Button::Left, Direction::Click)
-                .map_err(|e| format!("鼠标双击失败: {e}"))?;
+                .map_err(|e| format!("Gagal mengklik dua kali mouse: {e}"))?;
             }
             "right_click" => {
               enigo
                 .button(Button::Right, Direction::Click)
-                .map_err(|e| format!("鼠标右键失败: {e}"))?;
+                .map_err(|e| format!("Gagal mengklik kanan mouse: {e}"))?;
             }
             "drag" => {
               enigo
                 .button(Button::Left, Direction::Press)
-                .map_err(|e| format!("拖拽按下失败: {e}"))?;
+                .map_err(|e| format!("Gagal menekan untuk menyeret: {e}"))?;
               let drag_res: Result<(), String> = (|| {
                 std::thread::sleep(Duration::from_millis(40));
                 enigo
                   .move_mouse(dst_x, dst_y, Coordinate::Abs)
-                  .map_err(|e| format!("拖拽移动失败: {e}"))?;
+                  .map_err(|e| format!("Gagal menggerakkan seretan: {e}"))?;
                 std::thread::sleep(Duration::from_millis(40));
                 Ok(())
               })();
               let rel_res = enigo
                 .button(Button::Left, Direction::Release)
-                .map_err(|e| format!("拖拽释放失败: {e}"));
+                .map_err(|e| format!("Gagal melepas seretan: {e}"));
               drag_res?;
               rel_res?;
             }
             "scroll" => {
               enigo
                 .scroll(delta, Axis::Vertical)
-                .map_err(|e| format!("滚轮操作失败: {e}"))?;
+                .map_err(|e| format!("Gagal mengoperasikan roda gulir: {e}"))?;
             }
-            other => return Err(format!("未知鼠标动作: {other}")),
+            other => return Err(format!("Tindakan mouse tidak dikenal: {other}")),
           }
           Ok(DesktopToolOutput {
             text: format!("ok: mouse {action} at ({abs_x}, {abs_y})"),
@@ -1768,15 +1768,15 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
           "type" => {
             let text = args.get("text").and_then(|v| v.as_str()).unwrap_or("").to_string();
             if text.is_empty() {
-              return Err("输入文本不能为空".to_string());
+              return Err("Teks input tidak boleh kosong".to_string());
             }
             let char_count = text.chars().count();
             run_on_macos_main_thread(move || -> Result<DesktopToolOutput, String> {
               let mut enigo =
-                Enigo::new(&Settings::default()).map_err(|e| format!("初始化键鼠控制器失败: {e}"))?;
+                Enigo::new(&Settings::default()).map_err(|e| format!("Gagal menginisialisasi pengontrol keyboard/mouse: {e}"))?;
               enigo
                 .text(&text)
-                .map_err(|e| format!("键盘输入文本失败: {e}"))?;
+                .map_err(|e| format!("Gagal memasukkan teks dengan keyboard: {e}"))?;
               Ok(DesktopToolOutput {
                 text: format!("ok: typed {char_count} chars"),
                 screenshot_jpeg_b64: None,
@@ -1796,7 +1796,7 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
               })
               .unwrap_or_default();
             if raw_keys.is_empty() {
-              return Err("快捷键列表不能为空".to_string());
+              return Err("Daftar pintasan tidak boleh kosong".to_string());
             }
             let mut parsed = Vec::with_capacity(raw_keys.len());
             for rk in &raw_keys {
@@ -1804,11 +1804,11 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
             }
             run_on_macos_main_thread(move || -> Result<DesktopToolOutput, String> {
               let mut enigo =
-                Enigo::new(&Settings::default()).map_err(|e| format!("初始化键鼠控制器失败: {e}"))?;
+                Enigo::new(&Settings::default()).map_err(|e| format!("Gagal menginisialisasi pengontrol keyboard/mouse: {e}"))?;
               if parsed.len() == 1 {
                 enigo
                   .key(parsed[0], Direction::Click)
-                  .map_err(|e| format!("按键失败: {e}"))?;
+                  .map_err(|e| format!("Gagal menekan tombol: {e}"))?;
               } else {
                 let mut pressed = Vec::with_capacity(parsed.len().saturating_sub(1));
                 for k in &parsed[..parsed.len() - 1] {
@@ -1816,14 +1816,14 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
                     for pk in pressed.iter().rev() {
                       let _ = enigo.key(*pk, Direction::Release);
                     }
-                    return Err(format!("按下修饰键失败: {e}"));
+                    return Err(format!("Gagal menekan tombol pengubah: {e}"));
                   }
                   pressed.push(*k);
                 }
                 std::thread::sleep(Duration::from_millis(25));
                 let click_res = enigo
                   .key(parsed[parsed.len() - 1], Direction::Click)
-                  .map_err(|e| format!("触发主键失败: {e}"));
+                  .map_err(|e| format!("Gagal memicu tombol utama: {e}"));
                 std::thread::sleep(Duration::from_millis(25));
                 for k in pressed.iter().rev() {
                   let _ = enigo.key(*k, Direction::Release);
@@ -1837,7 +1837,7 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
               })
             })?
           }
-          other => Err(format!("未知键盘动作: {other}")),
+          other => Err(format!("Tindakan keyboard tidak dikenal: {other}")),
         }
       }
       "desktop_clipboard" => {
@@ -1846,7 +1846,7 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
           .and_then(|v| v.as_str())
           .unwrap_or("read");
         let mut cb =
-          arboard::Clipboard::new().map_err(|e| format!("访问系统剪贴板失败: {e}"))?;
+          arboard::Clipboard::new().map_err(|e| format!("Gagal mengakses clipboard sistem: {e}"))?;
         match action {
           "read" => {
             let txt = cb.get_text().unwrap_or_default();
@@ -1860,7 +1860,7 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
           "write" => {
             let text = args.get("text").and_then(|v| v.as_str()).unwrap_or("");
             cb.set_text(text.to_string())
-              .map_err(|e| format!("写入剪贴板失败: {e}"))?;
+              .map_err(|e| format!("Gagal menulis ke clipboard: {e}"))?;
             Ok(DesktopToolOutput {
               text: format!("ok: copied {} chars", text.chars().count()),
               screenshot_jpeg_b64: None,
@@ -1873,10 +1873,10 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
               .and_then(|v| v.as_str())
               .map(str::trim)
               .filter(|s| !s.is_empty())
-              .ok_or_else(|| "write_image 需要提供本地图片路径 path".to_string())?;
+              .ok_or_else(|| "write_image memerlukan jalur gambar lokal (path)".to_string())?;
             let path = expand_user_path(raw_path);
             let dyn_img = image::open(&path)
-              .map_err(|e| format!("读取图片 {} 失败: {e}", path.display()))?;
+              .map_err(|e| format!("Gagal membaca gambar {}: {e}", path.display()))?;
             let rgba = dyn_img.to_rgba8();
             let (width, height) = (rgba.width() as usize, rgba.height() as usize);
             cb.set_image(arboard::ImageData {
@@ -1884,14 +1884,14 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
               height,
               bytes: std::borrow::Cow::Owned(rgba.into_raw()),
             })
-            .map_err(|e| format!("写入图片到剪贴板失败: {e}"))?;
+            .map_err(|e| format!("Gagal menulis gambar ke clipboard: {e}"))?;
             Ok(DesktopToolOutput {
               text: format!("ok: copied image {}x{} ({}) to clipboard", width, height, path.display()),
               screenshot_jpeg_b64: None,
               outbound_file: None,
             })
           }
-          other => Err(format!("未知剪贴板动作: {other}")),
+          other => Err(format!("Tindakan clipboard tidak dikenal: {other}")),
         }
       }
       "desktop_open" => {
@@ -1900,7 +1900,7 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
           .and_then(|v| v.as_str())
           .map(str::trim)
           .filter(|s| !s.is_empty())
-          .ok_or_else(|| "打开目标不能为空".to_string())?;
+          .ok_or_else(|| "Target yang dibuka tidak boleh kosong".to_string())?;
         #[cfg(target_os = "macos")]
         {
           if !target.contains("://") && !target.starts_with('/') && !target.starts_with('~') {
@@ -1940,7 +1940,7 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
         } else {
           expand_user_path(target).to_string_lossy().to_string()
         };
-        open::that(&expanded).map_err(|e| format!("打开目标失败: {e}"))?;
+        open::that(&expanded).map_err(|e| format!("Gagal membuka target: {e}"))?;
         Ok(DesktopToolOutput {
           text: format!("ok: opened {expanded}"),
           screenshot_jpeg_b64: None,
@@ -1957,12 +1957,12 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
           .and_then(|v| v.as_str())
           .map(str::trim)
           .filter(|s| !s.is_empty())
-          .ok_or_else(|| "文件路径不能为空".to_string())?;
+          .ok_or_else(|| "Jalur berkas tidak boleh kosong".to_string())?;
         let path = expand_user_path(raw_path);
         match action {
           "list" => {
             let rd = std::fs::read_dir(&path)
-              .map_err(|e| format!("读取目录 {} 失败: {e}", path.display()))?;
+              .map_err(|e| format!("Gagal membaca folder {}: {e}", path.display()))?;
             let mut entries = Vec::new();
             for entry in rd.take(100).flatten() {
               let name = entry.file_name().to_string_lossy().to_string();
@@ -1978,11 +1978,11 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
           }
           "read" => {
             let bytes = std::fs::read(&path)
-              .map_err(|e| format!("读取文件 {} 失败: {e}", path.display()))?;
+              .map_err(|e| format!("Gagal membaca berkas {}: {e}", path.display()))?;
             let slice = &bytes[..bytes.len().min(32 * 1024)];
             let mut content = String::from_utf8_lossy(slice).to_string();
             if bytes.len() > 32 * 1024 {
-              content.push_str("\n...[已截断，仅展示前 32KB]");
+              content.push_str("\n...[dipotong, hanya menampilkan 32KB pertama]");
             }
             Ok(DesktopToolOutput {
               text: content,
@@ -1996,14 +1996,14 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
               let _ = std::fs::create_dir_all(parent);
             }
             std::fs::write(&path, content.as_bytes())
-              .map_err(|e| format!("写入文件 {} 失败: {e}", path.display()))?;
+              .map_err(|e| format!("Gagal menulis berkas {}: {e}", path.display()))?;
             Ok(DesktopToolOutput {
               text: format!("ok: wrote {} bytes to {}", content.len(), path.display()),
               screenshot_jpeg_b64: None,
               outbound_file: None,
             })
           }
-          other => Err(format!("未知文件动作: {other}")),
+          other => Err(format!("Tindakan berkas tidak dikenal: {other}")),
         }
       }
       "desktop_send_file" => {
@@ -2013,24 +2013,24 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
           .and_then(|v| v.as_str())
           .map(str::trim)
           .filter(|s| !s.is_empty())
-          .ok_or_else(|| "desktop_send_file 需要提供文件路径 path".to_string())?;
+          .ok_or_else(|| "desktop_send_file memerlukan jalur berkas (path)".to_string())?;
         let path = expand_user_path(raw_path);
         let meta = std::fs::metadata(&path)
-          .map_err(|e| format!("无法访问文件 {}: {e}", path.display()))?;
+          .map_err(|e| format!("Tidak dapat mengakses berkas {}: {e}", path.display()))?;
         if !meta.is_file() {
-          return Err(format!("目标不是普通文件：{}", path.display()));
+          return Err(format!("Target bukan berkas biasa: {}", path.display()));
         }
         let size = meta.len();
         if size > MAX_SEND_FILE_BYTES {
           return Err(format!(
-            "文件体积 ({} MB) 超过单次发送 50MB 上限",
+            "Ukuran berkas ({} MB) melebihi batas pengiriman sekali kirim 50MB",
             (size / (1024 * 1024)).max(1)
           ));
         }
         let canonical = std::fs::canonicalize(&path).unwrap_or_else(|_| path.clone());
         if let Some(reason) = detect_sensitive_file_path(&canonical) {
           return Err(format!(
-            "安全策略拒绝发送敏感凭据文件（{reason}）：{}",
+            "Kebijakan keamanan menolak pengiriman berkas kredensial sensitif ({reason}): {}",
             canonical.display()
           ));
         }
@@ -2062,7 +2062,7 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
           "size_bytes": size,
         });
         if size > 14 * 1024 * 1024 {
-          payload["remote_sync_warning"] = json!("文件超过 14MB 手机远程加密同步上限，仅桌面端本地对话可直接查看");
+          payload["remote_sync_warning"] = json!("Berkas melebihi batas sinkronisasi terenkripsi remote ponsel 14MB dan hanya dapat dilihat langsung di obrolan lokal desktop");
         }
         Ok(DesktopToolOutput {
           text: payload.to_string(),
@@ -2070,7 +2070,7 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
           outbound_file: Some((abs_str, custom_name)),
         })
       }
-      _ => Err(format!("未知桌面工具: {name}")),
+      _ => Err(format!("Alat desktop tidak dikenal: {name}")),
     }
   }
 
@@ -2082,7 +2082,7 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
       .and_then(|v| v.as_str())
       .map(str::trim)
       .filter(|s| !s.is_empty())
-      .ok_or_else(|| "Shell 命令不能为空".to_string())?;
+      .ok_or_else(|| "Perintah Shell tidak boleh kosong".to_string())?;
     let timeout_secs = args
       .get("timeout_secs")
       .and_then(|v| v.as_u64())
@@ -2115,7 +2115,7 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
 
     let mut child = cmd
       .spawn()
-      .map_err(|e| format!("启动终端命令失败: {e}"))?;
+      .map_err(|e| format!("Gagal memulai perintah terminal: {e}"))?;
     let stdout_pipe = child.stdout.take();
     let stderr_pipe = child.stderr.take();
     let stdout_thread = std::thread::spawn(move || {
@@ -2138,7 +2138,7 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
       if is_emergency_stopped() {
         let _ = child.kill();
         let _ = child.wait();
-        return Err("已触发急停，终端命令已终止".to_string());
+        return Err("Berhenti darurat terpicu; perintah terminal dihentikan".to_string());
       }
       if let Ok(Some(st)) = child.try_wait() {
         break st;
@@ -2146,7 +2146,7 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
       if std::time::Instant::now() >= deadline {
         let _ = child.kill();
         let _ = child.wait();
-        return Err(format!("命令执行超时（{timeout_secs} 秒）"));
+        return Err(format!("Eksekusi perintah kehabisan waktu ({timeout_secs} detik)"));
       }
       std::thread::sleep(Duration::from_millis(80));
     };
@@ -2170,7 +2170,7 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
       }
     );
     if combined.chars().count() > 16_384 {
-      combined = combined.chars().take(16_384).collect::<String>() + "\n...[输出已截断]";
+      combined = combined.chars().take(16_384).collect::<String>() + "\n...[output dipotong]";
     }
     Ok(DesktopToolOutput {
       text: combined,
@@ -2204,13 +2204,13 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
   }
 
   fn validate_public_http_url(raw: &str) -> Result<url::Url, String> {
-    let parsed = url::Url::parse(raw.trim()).map_err(|e| format!("无效链接: {e}"))?;
+    let parsed = url::Url::parse(raw.trim()).map_err(|e| format!("Tautan tidak valid: {e}"))?;
     match parsed.scheme() {
       "http" | "https" => {}
-      other => return Err(format!("仅支持 http/https 链接（不支持 {other}）")),
+      other => return Err(format!("Hanya tautan http/https yang didukung (tidak mendukung {other})")),
     }
     let Some(host) = parsed.host_str() else {
-      return Err("链接缺少主机名".to_string());
+      return Err("Tautan tidak memiliki nama host".to_string());
     };
     let lower_host = host.to_ascii_lowercase();
     if lower_host == "localhost"
@@ -2218,11 +2218,11 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
       || lower_host.ends_with(".local")
       || lower_host.ends_with(".internal")
     {
-      return Err("安全限制：不支持访问本机或内网域名".to_string());
+      return Err("Batasan keamanan: akses ke domain lokal atau jaringan internal tidak didukung".to_string());
     }
     if let Ok(ip) = host.trim_matches(['[', ']']).parse::<std::net::IpAddr>() {
       if is_blocked_ip(ip) {
-        return Err("安全限制：不支持访问内网或回环地址".to_string());
+        return Err("Batasan keamanan: akses ke alamat jaringan internal atau loopback tidak didukung".to_string());
       }
     }
     Ok(parsed)
@@ -2231,26 +2231,26 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
   async fn resolve_and_verify_public_addrs(url: &url::Url) -> Result<Vec<std::net::SocketAddr>, String> {
     let host = url
       .host_str()
-      .ok_or_else(|| "链接缺少主机名".to_string())?
+      .ok_or_else(|| "Tautan tidak memiliki nama host".to_string())?
       .trim_matches(['[', ']'])
       .to_string();
     let port = url.port_or_known_default().unwrap_or(80);
     if let Ok(ip) = host.parse::<std::net::IpAddr>() {
       if is_blocked_ip(ip) {
-        return Err("安全限制：不支持访问内网或回环地址".to_string());
+        return Err("Batasan keamanan: akses ke alamat jaringan internal atau loopback tidak didukung".to_string());
       }
       return Ok(vec![std::net::SocketAddr::new(ip, port)]);
     }
     let addrs: Vec<std::net::SocketAddr> = tokio::net::lookup_host((host.as_str(), port))
       .await
-      .map_err(|e| format!("域名解析失败: {e}"))?
+      .map_err(|e| format!("Gagal menyelesaikan domain: {e}"))?
       .collect();
     if addrs.is_empty() {
-      return Err("域名解析无可用地址".to_string());
+      return Err("Penyelesaian domain tidak menghasilkan alamat yang tersedia".to_string());
     }
     for addr in &addrs {
       if is_blocked_ip(addr.ip()) {
-        return Err("安全限制：目标域名解析到内网或回环地址".to_string());
+        return Err("Batasan keamanan: domain tujuan terselesaikan ke alamat jaringan internal atau loopback".to_string());
       }
     }
     Ok(addrs)
@@ -2500,7 +2500,7 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
       .connect_timeout(Duration::from_secs(10))
       .timeout(Duration::from_secs(18))
       .build()
-      .map_err(|e| format!("初始化后台浏览器客户端失败: {e}"))?;
+      .map_err(|e| format!("Gagal menginisialisasi klien browser latar: {e}"))?;
 
     match action {
       "fetch" => {
@@ -2509,7 +2509,7 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
           .and_then(|v| v.as_str())
           .map(str::trim)
           .filter(|s| !s.is_empty())
-          .ok_or_else(|| "fetch 需要提供 url".to_string())?;
+          .ok_or_else(|| "fetch memerlukan url".to_string())?;
         let mut current_url = validate_public_http_url(raw_url)?;
         let render_js = args.get("render_js").and_then(|v| v.as_bool()).unwrap_or(false);
         if render_js {
@@ -2541,7 +2541,7 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
           }
           let hop_client = hop_builder
             .build()
-            .map_err(|e| format!("初始化后台浏览器客户端失败: {e}"))?;
+            .map_err(|e| format!("Gagal menginisialisasi klien browser latar: {e}"))?;
           let r = hop_client
             .get(current_url.clone())
             .header(
@@ -2550,7 +2550,7 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
             )
             .send()
             .await
-            .map_err(|e| format!("后台访问网页失败: {e}"))?;
+            .map_err(|e| format!("Gagal mengakses halaman web di latar: {e}"))?;
           if r.status().is_redirection() {
             let Some(loc) = r.headers().get(reqwest::header::LOCATION).and_then(|v| v.to_str().ok()) else {
               resp_opt = Some(r);
@@ -2558,14 +2558,14 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
             };
             let next_url = current_url
               .join(loc)
-              .map_err(|e| format!("重定向链接无效: {e}"))?;
+              .map_err(|e| format!("Tautan pengalihan tidak valid: {e}"))?;
             current_url = validate_public_http_url(next_url.as_str())?;
             continue;
           }
           resp_opt = Some(r);
           break;
         }
-        let resp = resp_opt.ok_or_else(|| "网页重定向次数过多".to_string())?;
+        let resp = resp_opt.ok_or_else(|| "Pengalihan halaman web terlalu banyak".to_string())?;
         let final_url = resp.url().to_string();
         let status = resp.status();
         let ctype = resp
@@ -2577,9 +2577,9 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
         let body = resp
           .text()
           .await
-          .map_err(|e| format!("读取网页内容失败: {e}"))?;
+          .map_err(|e| format!("Gagal membaca konten halaman web: {e}"))?;
         if !status.is_success() {
-          return Err(format!("网页返回 HTTP {status}"));
+          return Err(format!("Halaman web mengembalikan HTTP {status}"));
         }
         let out_json = if ctype.contains("json") || ctype.starts_with("text/plain") {
           let clipped: String = body.chars().take(12_000).collect();
@@ -2599,7 +2599,7 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
           .and_then(|v| v.as_str())
           .map(str::trim)
           .filter(|s| !s.is_empty())
-          .ok_or_else(|| "search 需要提供 query".to_string())?;
+          .ok_or_else(|| "search memerlukan query".to_string())?;
         let mut search_url = url::Url::parse("https://html.duckduckgo.com/html/")
           .map_err(|e| e.to_string())?;
         search_url.query_pairs_mut().append_pair("q", query);
@@ -2611,11 +2611,11 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
           )
           .send()
           .await
-          .map_err(|e| format!("后台搜索失败: {e}"))?;
+          .map_err(|e| format!("Pencarian latar gagal: {e}"))?;
         let body = resp
           .text()
           .await
-          .map_err(|e| format!("读取搜索结果失败: {e}"))?;
+          .map_err(|e| format!("Gagal membaca hasil pencarian: {e}"))?;
         let results = parse_duckduckgo_results(&body);
         Ok(DesktopToolOutput {
           text: json!({ "query": query, "results": results }).to_string(),
@@ -2623,7 +2623,7 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
           outbound_file: None,
         })
       }
-      other => Err(format!("未知 desktop_browser 动作: {other}")),
+      other => Err(format!("Tindakan desktop_browser tidak dikenal: {other}")),
     }
   }
 
@@ -2633,7 +2633,7 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
     settings: &ComputerUseSettings,
   ) -> Result<DesktopToolOutput, String> {
     if is_emergency_stopped() {
-      return Err("已触发急停，中止执行".to_string());
+      return Err("Berhenti darurat terpicu; eksekusi dihentikan".to_string());
     }
     if name == "desktop_browser" {
       return execute_browser_tool(args).await;
@@ -2648,7 +2648,7 @@ $title = if ($win) {{ [string]$win.Current.Name }} else {{ '' }}
       execute_blocking_tool(&name_owned, &args_owned, &settings_owned)
     })
     .await
-    .map_err(|e| format!("桌面工具执行异常: {e}"))?
+    .map_err(|e| format!("Eksekusi alat desktop mengalami kesalahan: {e}"))?
   }
 }
 
@@ -2662,7 +2662,7 @@ pub async fn execute_desktop_tool(
   _args: &Value,
   _settings: &ComputerUseSettings,
 ) -> Result<DesktopToolOutput, String> {
-  Err("移动端不支持控制电脑".to_string())
+  Err("Kontrol komputer tidak didukung di perangkat seluler".to_string())
 }
 
 #[cfg(test)]

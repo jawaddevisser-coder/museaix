@@ -24,7 +24,9 @@ use crate::storage::{
   DirectApprovalRequest, DirectChatTopic, ExternalAgentKind, ExternalAgentRecord, GroupAttachment,
   GroupChatRecord, GroupMediaAttachment, GroupMemberRole, GroupReplyStatus, GroupReplyTask,
   GroupSharedSkill, GroupTaskKind, GroupWorkflowMode,
-  MessageWrites, NoteRecord, PromptTemplate, ProxyPool, QuotaDetail, SubscriptionNode,
+  AccountGroupRecord, MessageWrites, NoteRecord, NotificationRecord, PromptTemplate, ProxyPool,
+  QuotaDetail,
+  SubscriptionNode,
 };
 use serde::Serialize;
 #[cfg(desktop)]
@@ -38,7 +40,7 @@ use tokio::sync::Mutex;
 use url::Url;
 use uuid::Uuid;
 
-pub const APP_TITLE: &str = "叠号";
+pub const APP_TITLE: &str = "MuseAIX";
 const MAX_GROUP_MEMBERS: usize = 30;
 const BROWSER_LOGIN_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(600);
 const REVIEW_INLINE_CHAR_LIMIT: usize = 1200;
@@ -61,6 +63,7 @@ const MAX_CONCURRENT_PREWARMS: usize = 3;
 mod webview_scripts;
 use webview_scripts::*;
 
+mod account_groups;
 mod accounts_proxy;
 mod auth_providers;
 mod bridges_im;
@@ -70,7 +73,12 @@ mod group_chat;
 mod group_execution;
 mod media_cache;
 mod notes_desktop_tools;
+mod notifications;
+pub use notifications::NotificationCenterState;
+mod slot_keeper;
 mod webview_lifecycle;
+
+pub use slot_keeper::SlotKeeperStatus;
 
 #[cfg(test)]
 mod tests;
@@ -123,6 +131,8 @@ pub struct ManagerSnapshot {
   pub prompt_templates: Vec<PromptTemplate>,
   #[serde(default)]
   pub notes: Vec<NoteRecord>,
+  #[serde(default)]
+  pub account_groups: Vec<AccountGroupRecord>,
   #[serde(default)]
   pub self_hosted_sync_status: crate::self_hosted_sync::SelfHostedSyncStatus,
   #[serde(default)]
@@ -205,16 +215,19 @@ struct AccountQuotaEval {
 
 #[cfg_attr(not(desktop), allow(dead_code))]
 fn is_quota_value_depleted(val: &str) -> bool {
+  let lower = val.to_ascii_lowercase();
   val.contains("用尽")
     || val.contains("耗尽")
     || val.contains("DEPLETED")
     || val.contains("剩余 0")
     || val.contains("剩余0")
+    || lower.contains("habis")
+    || lower.contains("sisa 0")
 }
 
 #[cfg_attr(not(desktop), allow(dead_code))]
 fn is_quota_value_low(val: &str) -> bool {
-  val.contains("偏低") || val.contains("LOW")
+  val.contains("偏低") || val.contains("LOW") || val.to_ascii_lowercase().contains("rendah")
 }
 
 #[cfg_attr(not(desktop), allow(dead_code))]
@@ -244,6 +257,8 @@ fn evaluate_account_quota(acc: &AccountRecord) -> AccountQuotaEval {
         || lbl.contains('周')
         || lower.contains("monthly")
         || lower.contains("weekly")
+        || lower.contains("bulanan")
+        || lower.contains("mingguan")
     });
 
     if extra_is_cap {
@@ -1320,7 +1335,7 @@ impl SessionManager {
               .and_then(|v| v.as_str())
               .map(str::trim)
               .filter(|s| !s.is_empty())
-              .unwrap_or_else(|| mgr.notification_text("网页会话收到新回复", "New reply in the web session"))
+              .unwrap_or_else(|| mgr.notification_text("Balasan baru diterima di sesi web", "New reply in the web session"))
               .to_string();
             mgr
               .notify_ai_reply(
@@ -1366,8 +1381,8 @@ impl SessionManager {
       return match (has_media, english) {
         (true, true) => "[Image or attachment received]",
         (false, true) => "New reply received",
-        (true, false) => "[收到图片/附件回复]",
-        (false, false) => "收到新回复",
+        (true, false) => "[Balasan gambar/lampiran diterima]",
+        (false, false) => "Balasan baru diterima",
       }.to_string();
     }
     let mut chars = trimmed.chars();
@@ -1438,6 +1453,23 @@ impl SessionManager {
         same_chat,
       )
     };
+
+    // MSG-02: persist to the Notification Center regardless of popup/sound
+    // gates; already-read when the user is focused on that exact chat.
+    if kind != "test" {
+      let seen = is_same_chat && self.main_window_focused.load(Ordering::SeqCst);
+      self
+        .record_notification(
+          kind,
+          &title,
+          &body,
+          provider_id.clone(),
+          account_uuid.clone(),
+          group_id.clone(),
+          seen,
+        )
+        .await;
+    }
 
     if !show_popup && !play_sound {
       return;
@@ -1558,7 +1590,7 @@ impl SessionManager {
           &provider_label,
           "logged_out",
           self.notification_text(
-            "登录态已失效，请在看板中重新登录或切换其他可用账号",
+            "Sesi masuk kedaluwarsa. Masuk lagi di dasbor atau beralih ke akun lain yang tersedia.",
             "Your session has expired. Sign in again or switch to another account.",
           ),
         )
@@ -1577,7 +1609,7 @@ impl SessionManager {
           &provider_label,
           "quota_depleted",
           self.notification_text(
-            "当前账号额度已耗尽，建议在看板中一键切换到其他可用账号",
+            "Kuota akun ini habis. Beralih ke akun lain yang tersedia di dasbor.",
             "This account has reached its usage limit. Switch to another account.",
           ),
         )
@@ -1591,12 +1623,12 @@ impl SessionManager {
       if exp <= now || exp.saturating_sub(now) <= 24 * 3600 * 1000 {
         let msg = if exp <= now {
           self.notification_text(
-            "Cookie 已过期，请及时刷新或重新登录",
+            "Cookie kedaluwarsa. Segarkan atau masuk lagi.",
             "Your cookies have expired. Refresh or sign in again.",
           )
         } else {
           self.notification_text(
-            "Cookie 将在 24 小时内过期，建议提前续签",
+            "Cookie akan kedaluwarsa dalam 24 jam. Perbarui lebih awal.",
             "Your cookies expire within 24 hours.",
           )
         };
@@ -1624,18 +1656,18 @@ impl SessionManager {
   ) -> Result<(), String> {
     if !enable_popup && !enable_sound {
       return Err(self.notification_text(
-        "请至少开启「系统弹窗通知」或「提示音」中的一项",
+        "Aktifkan minimal salah satu: notifikasi popup sistem atau bunyi pemberitahuan",
         "Enable system notifications or a notification sound.",
       ).to_string());
     }
-    let title = self.notification_text("叠号 · 通知测试", "叠号 · Test notification");
-    let body = self.notification_text("AI 回复通知已启用", "AI reply notifications are enabled.");
+    let title = self.notification_text("MuseAIX · Uji notifikasi", "MuseAIX · Test notification");
+    let body = self.notification_text("Notifikasi balasan AI aktif", "AI reply notifications are enabled.");
     let permission_error = self.notification_text(
-      "系统通知权限未授予，请在系统设置中允许「叠号」发送通知",
-      "Allow notifications for 叠号 in your system settings.",
+      "Izin notifikasi sistem belum diberikan. Izinkan MuseAIX mengirim notifikasi di pengaturan sistem.",
+      "Allow notifications for MuseAIX in your system settings.",
     );
-    let send_error = self.notification_text("发送测试通知失败", "Failed to send test notification");
-    let task_error = self.notification_text("通知任务异常", "Notification task failed");
+    let send_error = self.notification_text("Gagal mengirim notifikasi uji", "Failed to send test notification");
+    let task_error = self.notification_text("Tugas notifikasi bermasalah", "Notification task failed");
     let payload = AiReplyNotificationPayload {
       kind: "test".to_string(),
       title: title.to_string(),
@@ -1706,7 +1738,7 @@ impl SessionManager {
             active: false,
             step: 0,
             max_steps: 0,
-            action: "已触发急停".to_string(),
+            action: "Berhenti darurat dipicu".to_string(),
             target_name: String::new(),
           },
         );
@@ -1732,11 +1764,11 @@ impl SessionManager {
           Self::toggle_main_window(app_cb);
         }
       })
-      .map_err(|e| format!("快捷键格式无效或已被其他应用占用: {e}"))?;
+      .map_err(|e| format!("Format pintasan tidak valid atau sudah dipakai aplikasi lain: {e}"))?;
       Ok(true)
     })
     .await
-    .map_err(|e| format!("应用全局快捷键中断: {e}"))?
+    .map_err(|e| format!("Pintasan global aplikasi terputus: {e}"))?
   }
 
   fn snapshot_from_locked(locked: &InnerState) -> ManagerSnapshot {
@@ -1825,6 +1857,7 @@ impl SessionManager {
       custom_providers: locked.store.custom_providers.clone(),
       prompt_templates: locked.store.prompt_templates.clone(),
       notes: locked.store.notes.clone(),
+      account_groups: locked.store.account_groups.clone(),
       self_hosted_sync_status: locked.self_hosted_sync_status.clone(),
       local_device_id: locked.store.settings.webdav.sync_device_id.clone(),
       local_device_name: crate::self_hosted_sync::default_device_name(),
@@ -1870,7 +1903,7 @@ impl SessionManager {
       let proxy_url = if expand_rand {
         n.url
       } else {
-        let port = n.url.port().ok_or_else(|| "订阅节点缺少本地端口".to_string())?;
+        let port = n.url.port().ok_or_else(|| "Node langganan tidak memiliki port lokal".to_string())?;
         Url::parse(&format!("socks5h://127.0.0.1:{port}")).map_err(|error| error.to_string())?
       };
       #[cfg(desktop)]
@@ -1945,7 +1978,7 @@ impl SessionManager {
         )?;
         return Ok(Some(local_url));
       }
-      return Err("绑定的代理池没有可用节点".to_string());
+      return Err("Proxy pool yang terhubung tidak memiliki node yang tersedia".to_string());
     }
     if let Some(raw_proxy) = proxy_url.map(str::trim).filter(|s| !s.is_empty()) {
       let expanded = platform::resolve_proxy_url_template_with_session(
@@ -1989,7 +2022,7 @@ impl SessionManager {
         )?;
         return Ok(Some(local_url));
       }
-      return Err("绑定的代理池或指定节点不可用，已阻止直连".to_string());
+      return Err("Proxy pool yang terhubung atau node yang dipilih tidak tersedia; koneksi langsung diblokir".to_string());
     }
     let resolved_single = platform::resolve_proxy_url_template_with_session(
       account.proxy_url.as_deref().unwrap_or_default(),
@@ -2014,7 +2047,7 @@ impl SessionManager {
       )
       .is_some()
       {
-        return Err("中转链式代理未就绪，已阻止绕过中转直连".to_string());
+        return Err("Proxy berantai relay belum siap; koneksi langsung melewati relay diblokir".to_string());
       }
     }
     platform::parse_account_proxy(&resolved_single)
@@ -2092,15 +2125,15 @@ impl SessionManager {
             && start_s.bytes().all(|b| b.is_ascii_digit())
             && end_s.bytes().all(|b| b.is_ascii_digit())
           {
-            let start_p: u16 = start_s.parse().map_err(|_| format!("端口范围无效: {trimmed}"))?;
-            let end_p: u16 = end_s.parse().map_err(|_| format!("端口范围无效: {trimmed}"))?;
+            let start_p: u16 = start_s.parse().map_err(|_| format!("Rentang port tidak valid: {trimmed}"))?;
+            let end_p: u16 = end_s.parse().map_err(|_| format!("Rentang port tidak valid: {trimmed}"))?;
             if start_p == 0 || end_p < start_p || end_p - start_p > 100 {
-              return Err(format!("端口范围无效或跨度过大(最多100个): {trimmed}"));
+              return Err(format!("Rentang port tidak valid atau terlalu lebar (maksimal 100): {trimmed}"));
             }
             for port in start_p..=end_p {
               let candidate = format!("{prefix}:{port}");
               let parsed = platform::parse_account_proxy(&candidate)?
-                .ok_or_else(|| format!("代理地址无效: {candidate}"))?;
+                .ok_or_else(|| format!("Alamat proxy tidak valid: {candidate}"))?;
               let normalized = platform::format_account_proxy(&parsed);
               if seen.insert(normalized.clone()) {
                 out.push(normalized);
@@ -2111,14 +2144,14 @@ impl SessionManager {
         }
       }
       let parsed = platform::parse_account_proxy(trimmed)?
-        .ok_or_else(|| format!("代理地址无效: {trimmed}"))?;
+        .ok_or_else(|| format!("Alamat proxy tidak valid: {trimmed}"))?;
       let normalized = platform::format_account_proxy(&parsed);
       if seen.insert(normalized.clone()) {
         out.push(normalized);
       }
     }
     if out.is_empty() {
-      return Err("请至少输入一条有效代理地址".to_string());
+      return Err("Masukkan minimal satu alamat proxy yang valid".to_string());
     }
     Ok(out)
   }
@@ -2236,7 +2269,7 @@ impl SessionManager {
   pub async fn load_chat_history(&self, owner: String, before: usize) -> Result<Vec<GroupChatMessage>, String> {
     let directory = self.app_data_dir().await;
     tokio::task::spawn_blocking(move || AccountStorage::history(&directory, &owner, before))
-      .await.map_err(|error| format!("读取历史消息失败：{error}"))?
+      .await.map_err(|error| format!("Gagal membaca riwayat pesan: {error}"))?
   }
 
   pub async fn run_startup_tasks(self: &Arc<Self>, app: &AppHandle) {
@@ -2463,7 +2496,7 @@ impl SessionManager {
         if in_cleanup || !exists {
           locked.store.last_committed = None;
           locked.persist_or_notify(MessageWrites::Unchanged);
-          locked.notice = Some("上次记录的账号键不存在或已清理，已回到管理页".to_string());
+          locked.notice = Some("Kunci akun yang terakhir tercatat tidak ada atau sudah dibersihkan; kembali ke halaman kelola".to_string());
           None
         } else if !enabled {
           None
@@ -2545,7 +2578,7 @@ impl SessionManager {
   fn close_warm_entry(app: &AppHandle, entry: WarmDesktopEntry) {
     entry.alive_flag.store(false, Ordering::SeqCst);
     if entry.readiness.borrow().is_ok() {
-      let _ = entry.readiness.send_replace(Err("该账号页面已关闭".to_string()));
+      let _ = entry.readiness.send_replace(Err("Halaman akun ini sudah ditutup".to_string()));
     }
     entry.probe_notify.notify_one();
     if let Some(popup_label) = entry.popup_label {

@@ -24,7 +24,7 @@ impl SessionManager {
       let locked = self.inner.lock().await;
       match Self::find_group_member_account_locked(&locked, member_key) {
         None => Err(if cfg!(not(desktop)) {
-          SetupAbort::MobileError("未找到群聊成员账号".to_string())
+          SetupAbort::MobileError("Akun anggota obrolan grup tidak ditemukan".to_string())
         } else {
           SetupAbort::Fallback
         }),
@@ -36,7 +36,7 @@ impl SessionManager {
           {
             Err(if cfg!(not(desktop)) {
               SetupAbort::MobileError(
-                "请先在设置中开启「协议直连」，移动端群聊仅支持协议直连".to_string(),
+                "Aktifkan Protokol Langsung di Pengaturan dulu. Obrolan grup mobile memerlukan Protokol Langsung".to_string(),
               )
             } else {
               SetupAbort::Fallback
@@ -47,7 +47,7 @@ impl SessionManager {
             };
             match Self::resolve_account_effective_proxy(&locked.store, acc) {
               Err(err) => Err(if cfg!(not(desktop)) {
-                SetupAbort::MobileError(format!("代理配置未就绪：{err}"))
+                SetupAbort::MobileError(format!("Konfigurasi proxy belum siap: {err}"))
               } else {
                 SetupAbort::Fallback
               }),
@@ -177,7 +177,7 @@ impl SessionManager {
             GroupReplyStatus::Error,
             None,
             Some(Some(
-              "消息内容为空或附件未能读取，请重新选择附件后发送".to_string(),
+              "Isi pesan kosong atau lampiran tidak dapat dibaca. Pilih lampiran lagi lalu kirim".to_string(),
             )),
             true,
           )
@@ -217,17 +217,17 @@ impl SessionManager {
         || member_key.provider_id.is_dot()
       {
         let msg = if member_key.provider_id.is_cue() {
-          "未读取到 Cue 登录凭据，请重新授权"
+          "Kredensial masuk Cue tidak terbaca. Otorisasi lagi"
         } else if member_key.provider_id.is_dot() {
-          "请先在 Dot 账号页完成系统浏览器 OpenAI 授权"
+          "Selesaikan otorisasi OpenAI di browser sistem dari halaman akun Dot dulu"
         } else if member_key.provider_id.is_xiaodou() {
-          "未读取到小豆登录 Cookie，请重新登录或导入 Cookie"
+          "Cookie masuk Xiaodou tidak terbaca. Masuk lagi atau impor cookie"
         } else if member_key.provider_id.is_muse() {
-          "未读取到 Muse 登录 Cookie，请重新登录或同步登录态"
+          "Cookie masuk Muse tidak terbaca. Masuk lagi atau sinkronkan sesi masuk"
         } else if member_key.provider_id.is_hark() {
-          "未读取到 Hark 登录 Cookie，请重新登录或同步登录态"
+          "Cookie masuk Hark tidak terbaca. Masuk lagi atau sinkronkan sesi masuk"
         } else {
-          "未读取到账号登录 Cookie，请重新登录或同步登录态"
+          "Cookie masuk akun tidak terbaca. Masuk lagi atau sinkronkan sesi masuk"
         };
         self
           .update_group_message_state(
@@ -443,9 +443,9 @@ impl SessionManager {
           self.update_group_message_state(
             app, group_id, msg_id, GroupReplyStatus::Error, Some(reply.text),
             Some(Some(if await_dispatch {
-              "派单超时，重试时会先同步原请求"
+              "Dispatch kehabisan waktu. Permintaan asal akan disinkronkan dulu saat mencoba lagi"
             } else {
-              "原请求尚未返回回复，重试时会先同步原请求"
+              "Permintaan asal belum mengembalikan balasan. Permintaan asal akan disinkronkan dulu saat mencoba lagi"
             }.to_string())), true,
           ).await;
           return Some(None);
@@ -928,9 +928,9 @@ impl SessionManager {
             .await;
           if proto_done.is_none() && (member_key.provider_id.is_cue() || member_key.provider_id.is_xiaodou()) {
             let msg = if member_key.provider_id.is_cue() {
-              "Cue 原生协议调用未能启动，请检查账号凭据后重试"
+              "Panggilan protokol native Cue tidak dapat dimulai. Periksa kredensial akun lalu coba lagi"
             } else {
-              "小豆原生协议调用未能启动，请检查账号 Cookie 后重试"
+              "Panggilan protokol native Xiaodou tidak dapat dimulai. Periksa cookie akun lalu coba lagi"
             };
             self
               .update_group_message_state(
@@ -1003,7 +1003,7 @@ impl SessionManager {
                 msg_id,
                 GroupReplyStatus::Error,
                 None,
-                Some(Some("移动端群聊仅支持协议直连成员（Muse / Hark / Cue / 小豆 / Dot）或 OpenAI API 成员，当前账号暂不支持移动端后台网页发送".to_string())),
+                Some(Some("Obrolan grup mobile hanya mendukung anggota protokol langsung (Muse / Hark / Cue / Xiaodou / Dot) atau anggota API OpenAI. Pengiriman web latar belakang tidak didukung untuk akun ini di mobile".to_string())),
                 true,
               )
               .await;
@@ -1092,7 +1092,7 @@ impl SessionManager {
               msg_id,
               member_key,
               hop_depth,
-              "已执行桌面操作，等待继续…",
+              "Operasi desktop sudah dijalankan, menunggu untuk melanjutkan…",
             )
             .await
           {
@@ -1350,7 +1350,7 @@ impl SessionManager {
         #[cfg(not(desktop))]
         {
           let _ = (&full_prompt, &user_uploads_with_paths);
-          Err("移动端暂不支持本地 CLI 成员".to_string())
+          Err("Anggota CLI lokal belum didukung di mobile".to_string())
         }
       }
     };
@@ -1801,7 +1801,7 @@ impl SessionManager {
           .get("error")
           .and_then(|v| v.as_str())
           .filter(|error| !error.trim().is_empty())
-          .unwrap_or("向该账号发送消息失败")
+          .unwrap_or("Gagal mengirim pesan ke akun ini")
           .to_string();
         let final_status = if status_str == "logged_out" || status_str == "needs_auth" {
           self
@@ -1874,7 +1874,7 @@ impl SessionManager {
                 } else {
                   last_pushed_text
                 }),
-                Some(Some("页面视图已关闭或刷新，连接中断".to_string())),
+                Some(Some("Tampilan halaman sudah ditutup atau disegarkan, koneksi terputus".to_string())),
                 true,
               )
               .await;
@@ -1917,7 +1917,7 @@ impl SessionManager {
                 msg_id,
                 GroupReplyStatus::Error,
                 Some(String::new()),
-                Some(Some("发送后页面仍在发送中未发出，请切换至该账号页面检查网络后重试".to_string())),
+                Some(Some("Setelah dikirim, halaman masih dalam proses mengirim dan pesan belum terkirim. Beralihlah ke halaman akun tersebut, periksa jaringan, lalu coba lagi".to_string())),
                 true,
               )
               .await;
@@ -2045,7 +2045,7 @@ impl SessionManager {
               .and_then(|v| v.as_str())
               .map(|s| s.trim().to_string())
               .filter(|s| !s.is_empty())
-              .unwrap_or_else(|| "页面需要授权或输入确认信息以继续".to_string());
+              .unwrap_or_else(|| "Halaman memerlukan otorisasi atau informasi konfirmasi untuk melanjutkan".to_string());
             let mut options: Vec<DirectApprovalOption> = ap_val
               .get("options")
               .and_then(|v| v.as_array())
@@ -2064,7 +2064,7 @@ impl SessionManager {
               .unwrap_or_default();
             if options.is_empty() {
               options.push(DirectApprovalOption {
-                label: "继续".to_string(),
+                label: "Lanjutkan".to_string(),
                 decision: "click:allow".to_string(),
                 destructive: false,
               });
@@ -2119,7 +2119,7 @@ impl SessionManager {
                       msg_id,
                       GroupReplyStatus::Error,
                       None,
-                      Some(Some("已取消交互输入".to_string())),
+                      Some(Some("Input interaktif dibatalkan".to_string())),
                       true,
                     )
                     .await;
@@ -2149,7 +2149,7 @@ impl SessionManager {
                     msg_id,
                     GroupReplyStatus::Error,
                     None,
-                    Some(Some("等待交互确认超时，请重试或前往网页端处理".to_string())),
+                    Some(Some("Menunggu konfirmasi interaktif kehabisan waktu. Coba lagi atau tangani di web".to_string())),
                     true,
                   )
                   .await;
@@ -2173,7 +2173,7 @@ impl SessionManager {
                 GroupReplyStatus::NeedsAuth,
                 Some(final_text),
                 Some(Some(
-                  err_opt.unwrap_or_else(|| "检测到授权确认弹窗，请前往该账号页面点击允许".to_string()),
+                  err_opt.unwrap_or_else(|| "Popup konfirmasi otorisasi terdeteksi. Buka halaman akun tersebut dan klik Izinkan".to_string()),
                 )),
                 true,
               )
@@ -2195,7 +2195,7 @@ impl SessionManager {
                 msg_id,
                 GroupReplyStatus::Error,
                 Some(final_text),
-                Some(Some(err_opt.unwrap_or_else(|| "生成回复失败".to_string()))),
+                Some(Some(err_opt.unwrap_or_else(|| "Gagal membuat balasan".to_string()))),
                 true,
               )
               .await;
@@ -2232,7 +2232,7 @@ impl SessionManager {
             msg_id,
             GroupReplyStatus::Error,
             Some(last_pushed_text),
-            Some(Some("回复尚未完成，请同步原请求".to_string())),
+            Some(Some("Balasan belum selesai. Sinkronkan permintaan asal".to_string())),
             true,
           )
           .await;
@@ -2247,7 +2247,7 @@ impl SessionManager {
         msg_id,
         GroupReplyStatus::Error,
         Some(String::new()),
-        Some(Some("等待回复超时，请切换至该账号页面查看详情".to_string())),
+        Some(Some("Menunggu balasan kehabisan waktu. Beralihlah ke halaman akun tersebut untuk melihat detail".to_string())),
         true,
       )
       .await;
@@ -2389,7 +2389,7 @@ impl SessionManager {
               rem_msg_id,
               GroupReplyStatus::Error,
               None,
-              Some(Some("前序评审阶段未完成，已中止后续流程".to_string())),
+              Some(Some("Tahap tinjauan sebelumnya belum selesai, proses berikutnya dibatalkan".to_string())),
               true,
             )
             .await;
@@ -2622,7 +2622,7 @@ impl SessionManager {
       };
       let max_rounds = locked.store.group_chats[group_index].max_relay_hops.clamp(1, 3);
       let commander_alias = Self::resolve_member_alias_locked(&locked, &commander_key)
-        .unwrap_or_else(|| "指挥官".to_string());
+        .unwrap_or_else(|| "Komandan".to_string());
       let workers = Self::commander_workers(&locked, group_index, &commander_key);
       let Some(task) = locked.store.group_chats[group_index].messages.iter_mut()
         .find(|message| message.id == initial_cmd_msg_id)

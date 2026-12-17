@@ -14,7 +14,7 @@ impl SessionManager {
     let trimmed_title: String = raw_title.trim().chars().take(120).collect();
     let content: String = raw_content.trim_end().chars().take(50_000).collect();
     if trimmed_title.is_empty() && content.trim().is_empty() {
-      return Err("笔记标题和正文不能同时为空".to_string());
+      return Err("Judul dan isi catatan tidak boleh sama-sama kosong".to_string());
     }
     let title = if trimmed_title.is_empty() {
       content
@@ -23,7 +23,7 @@ impl SessionManager {
         .find(|l| !l.is_empty())
         .map(|l| l.trim_start_matches(['#', '-', '*', ' ']).chars().take(36).collect::<String>())
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "未命名笔记".to_string())
+        .unwrap_or_else(|| "Catatan Tanpa Judul".to_string())
     } else {
       trimmed_title
     };
@@ -158,7 +158,7 @@ impl SessionManager {
         .iter()
         .find(|n| n.id == note_id.trim())
         .cloned()
-        .ok_or_else(|| "未找到对应的笔记".to_string())?
+        .ok_or_else(|| "Catatan terkait tidak ditemukan".to_string())?
     };
     let mut md = format!("# {}\n\n", note.title);
     if !note.tags.is_empty() {
@@ -284,13 +284,13 @@ impl SessionManager {
               kind: AiNoteActionKind::Create,
               status: AiNoteActionStatus::Error,
               note_id: None,
-              title: "新建笔记".to_string(),
+              title: "Catatan baru".to_string(),
               content: String::new(),
               tags: Vec::new(),
               pinned: act.pinned,
               previous_note: None,
               summary: None,
-              error: Some("笔记标题与正文同时为空".to_string()),
+              error: Some("Judul dan isi catatan sama-sama kosong".to_string()),
             });
             continue;
           }
@@ -301,7 +301,7 @@ impl SessionManager {
               .find(|l| !l.is_empty())
               .map(|l| l.trim_start_matches(['#', '-', '*', ' ']).chars().take(36).collect::<String>())
               .filter(|s| !s.is_empty())
-              .unwrap_or_else(|| "AI 新建笔记".to_string())
+              .unwrap_or_else(|| "Catatan baru AI".to_string())
           } else {
             raw_title
           };
@@ -330,7 +330,7 @@ impl SessionManager {
             tags,
             pinned: Some(pinned),
             previous_note: None,
-            summary: Some("已自动新建笔记".to_string()),
+            summary: Some("Catatan baru dibuat otomatis".to_string()),
             error: None,
           });
         }
@@ -354,13 +354,13 @@ impl SessionManager {
               kind: AiNoteActionKind::Append,
               status: AiNoteActionStatus::Error,
               note_id: act.note_id,
-              title: act.title.unwrap_or_else(|| "未知笔记".to_string()),
+              title: act.title.unwrap_or_else(|| "Catatan tidak dikenal".to_string()),
               content: append_body,
               tags: Vec::new(),
               pinned: None,
               previous_note: None,
               summary: None,
-              error: Some("未找到可追加的目标笔记".to_string()),
+              error: Some("Catatan target untuk ditambahi tidak ditemukan".to_string()),
             });
             continue;
           };
@@ -376,7 +376,7 @@ impl SessionManager {
               pinned: None,
               previous_note: None,
               summary: None,
-              error: Some("追加内容不能为空".to_string()),
+              error: Some("Isi tambahan tidak boleh kosong".to_string()),
             });
             continue;
           }
@@ -402,7 +402,7 @@ impl SessionManager {
               tags: Vec::new(),
               pinned: None,
               previous_note: Some(prev),
-              summary: Some("已自动追加内容".to_string()),
+              summary: Some("Isi ditambahkan otomatis".to_string()),
               error: None,
             });
           }
@@ -427,13 +427,13 @@ impl SessionManager {
               kind: AiNoteActionKind::Replace,
               status: AiNoteActionStatus::Error,
               note_id: act.note_id,
-              title: act.title.unwrap_or_else(|| "未知笔记".to_string()),
+              title: act.title.unwrap_or_else(|| "Catatan tidak dikenal".to_string()),
               content: new_content,
               tags: act.tags.unwrap_or_default(),
               pinned: act.pinned,
               previous_note: None,
               summary: None,
-              error: Some("未找到可改写的目标笔记".to_string()),
+              error: Some("Catatan target untuk ditulis ulang tidak ditemukan".to_string()),
             });
             continue;
           };
@@ -460,9 +460,9 @@ impl SessionManager {
             pinned: act.pinned,
             previous_note: None,
             summary: Some(if preview.is_empty() {
-              "请求改写整篇笔记内容（需确认）".to_string()
+              "Meminta penulisan ulang seluruh isi catatan (perlu konfirmasi)".to_string()
             } else {
-              format!("请求改写：{preview}")
+              format!("Meminta penulisan ulang: {preview}")
             }),
             error: None,
           });
@@ -480,13 +480,13 @@ impl SessionManager {
               kind: AiNoteActionKind::Delete,
               status: AiNoteActionStatus::Error,
               note_id: act.note_id,
-              title: act.title.unwrap_or_else(|| "未知笔记".to_string()),
+              title: act.title.unwrap_or_else(|| "Catatan tidak dikenal".to_string()),
               content: String::new(),
               tags: Vec::new(),
               pinned: None,
               previous_note: None,
               summary: None,
-              error: Some("未找到待删除的目标笔记".to_string()),
+              error: Some("Catatan target untuk dihapus tidak ditemukan".to_string()),
             });
             continue;
           };
@@ -500,7 +500,7 @@ impl SessionManager {
             tags: Vec::new(),
             pinned: None,
             previous_note: None,
-            summary: Some("请求删除整篇笔记（需确认）".to_string()),
+            summary: Some("Meminta penghapusan seluruh catatan (perlu konfirmasi)".to_string()),
             error: None,
           });
         }
@@ -517,13 +517,13 @@ impl SessionManager {
               kind: AiNoteActionKind::Read,
               status: AiNoteActionStatus::Error,
               note_id: act.note_id,
-              title: act.title.unwrap_or_else(|| "未知笔记".to_string()),
+              title: act.title.unwrap_or_else(|| "Catatan tidak dikenal".to_string()),
               content: String::new(),
               tags: Vec::new(),
               pinned: None,
               previous_note: None,
               summary: None,
-              error: Some("未找到可读取的目标笔记".to_string()),
+              error: Some("Catatan target untuk dibaca tidak ditemukan".to_string()),
             });
             continue;
           };
@@ -548,9 +548,9 @@ impl SessionManager {
             pinned: None,
             previous_note: None,
             summary: Some(if allow_read_followup {
-              "已读取全文并自动回传给 AI 继续作答".to_string()
+              "Teks lengkap dibaca dan dikirim kembali ke AI untuk melanjutkan jawaban".to_string()
             } else {
-              "已读取全文".to_string()
+              "Teks lengkap dibaca".to_string()
             }),
             error: None,
           });
@@ -586,8 +586,8 @@ impl SessionManager {
         .accounts
         .iter()
         .find(|a| a.provider_id == key.provider_id && a.uuid == key.uuid)
-        .map(|a| format!("AI 单聊 · {}", a.alias))
-        .unwrap_or_else(|| "AI 单聊".to_string());
+        .map(|a| format!("Obrolan AI · {}", a.alias))
+        .unwrap_or_else(|| "Obrolan AI".to_string());
       let (records, read_payloads, store_mutated) =
         Self::apply_parsed_note_actions_locked(&mut locked.store, parsed, &source_label, allow_read_followup);
       if records.is_empty() {
@@ -638,8 +638,8 @@ impl SessionManager {
         .group_chats
         .iter()
         .find(|g| g.id == group_id)
-        .map(|g| format!("群聊 · {}", g.name))
-        .unwrap_or_else(|| "AI 群聊".to_string());
+        .map(|g| format!("Obrolan grup · {}", g.name))
+        .unwrap_or_else(|| "Obrolan grup AI".to_string());
       let (records, read_payloads, store_mutated) =
         Self::apply_parsed_note_actions_locked(&mut locked.store, parsed, &source_label, allow_read_followup);
       if records.is_empty() {
@@ -702,7 +702,7 @@ impl SessionManager {
         .find(|a| a.provider_id == key.provider_id && a.uuid == key.uuid)
         .map(|a| a.alias.clone())
         .or_else(|| external_agent.as_ref().map(|e| e.name.clone()))
-        .unwrap_or_else(|| "助手".to_string());
+        .unwrap_or_else(|| "Asisten".to_string());
       let Some(chat) = locked.store.cue_direct_chats.iter_mut().find(|c| {
         c.provider_id.as_ref().unwrap_or(&ProviderId::cue()) == &key.provider_id
           && c.account_uuid == key.uuid
@@ -720,7 +720,7 @@ impl SessionManager {
         status: GroupReplyStatus::Sending,
         targets: Vec::new(),
         error: None,
-        stage_label: Some("已读取笔记，继续回复…".to_string()),
+        stage_label: Some("Catatan dibaca; melanjutkan balasan…".to_string()),
         hop_depth: 0,
         auto_routed_channel: None,
         media: Vec::new(),
@@ -1121,7 +1121,7 @@ impl SessionManager {
           step,
           max_steps,
           action: if need_approval {
-            format!("等待确认：{summary}")
+            format!("Menunggu konfirmasi: {summary}")
           } else {
             summary.clone()
           },
@@ -1137,29 +1137,29 @@ impl SessionManager {
           approval_id: approval_id.clone(),
           conversation_id: None,
           dispatch_id: None,
-          display_hint: Some("电脑控制授权".to_string()),
+          display_hint: Some("Persetujuan kontrol komputer".to_string()),
           message_revision: None,
           allow_always_scope: None,
           input_mode: None,
           input_placeholder: None,
           summary: if max_steps == 0 {
-            format!("步骤 {step}（{target_name}）：{summary}")
+            format!("Langkah {step} ({target_name}): {summary}")
           } else {
-            format!("步骤 {step}/{max_steps}（{target_name}）：{summary}")
+            format!("Langkah {step}/{max_steps} ({target_name}): {summary}")
           },
           options: vec![
             DirectApprovalOption {
-              label: "允许本次".to_string(),
+              label: "Izinkan kali ini".to_string(),
               decision: "allow_once".to_string(),
               destructive: false,
             },
             DirectApprovalOption {
-              label: "本轮允许同类".to_string(),
+              label: "Izinkan sejenis pada ronde ini".to_string(),
               decision: "allow_session".to_string(),
               destructive: false,
             },
             DirectApprovalOption {
-              label: "拒绝".to_string(),
+              label: "Tolak".to_string(),
               decision: "deny".to_string(),
               destructive: true,
             },
@@ -1458,7 +1458,7 @@ impl SessionManager {
         .iter()
         .find(|a| a.provider_id == key.provider_id && a.uuid == key.uuid)
         .map(|a| a.alias.clone())
-        .unwrap_or_else(|| "助手".to_string())
+        .unwrap_or_else(|| "Asisten".to_string())
     };
     let chat_key = format!("direct:{}:{}", key.provider_id.as_str(), key.uuid);
     let Some((followup_prompt, followup_atts, aborted)) = self
@@ -1517,7 +1517,7 @@ impl SessionManager {
         status: GroupReplyStatus::Sending,
         targets: Vec::new(),
         error: None,
-        stage_label: Some("已执行桌面操作，等待继续…".to_string()),
+        stage_label: Some("Operasi desktop selesai; menunggu untuk melanjutkan…".to_string()),
         hop_depth: 0,
         auto_routed_channel: None,
         media: Vec::new(),
@@ -1608,7 +1608,7 @@ impl SessionManager {
   ) -> Option<(String, Vec<crate::protocol_client::DirectUploadAttachment>, bool)> {
     let target_name = {
       let locked = self.inner.lock().await;
-      Self::resolve_member_alias_locked(&locked, member_key).unwrap_or_else(|| "助手".to_string())
+      Self::resolve_member_alias_locked(&locked, member_key).unwrap_or_else(|| "Asisten".to_string())
     };
     let chat_key = format!("group:{group_id}");
     self
@@ -1654,7 +1654,7 @@ impl SessionManager {
         status: GroupReplyStatus::Queued,
         targets: Vec::new(),
         error: None,
-        stage_label: Some("已读取笔记，继续回复…".to_string()),
+        stage_label: Some("Catatan dibaca; melanjutkan balasan…".to_string()),
         hop_depth,
         auto_routed_channel: None,
         media: Vec::new(),
@@ -1680,12 +1680,12 @@ impl SessionManager {
     approve: bool,
   ) -> Result<bool, String> {
     if action.status != AiNoteActionStatus::PendingApproval {
-      return Err("该笔记操作已处理，无需重复确认".to_string());
+      return Err("Operasi catatan ini sudah diproses; tidak perlu konfirmasi ulang".to_string());
     }
     let mut store_mutated = false;
     if !approve {
       action.status = AiNoteActionStatus::Rejected;
-      action.summary = Some("已忽略此操作".to_string());
+      action.summary = Some("Operasi ini diabaikan".to_string());
       return Ok(false);
     }
 
@@ -1712,11 +1712,11 @@ impl SessionManager {
           target_mut.updated_at_ms = now_ms();
           Self::sort_notes_vec(&mut store.notes);
           action.status = AiNoteActionStatus::Executed;
-          action.summary = Some("已确认改写笔记".to_string());
+          action.summary = Some("Penulisan ulang catatan dikonfirmasi".to_string());
           store_mutated = true;
         } else {
           action.status = AiNoteActionStatus::Error;
-          action.error = Some("原笔记已不存在，无法改写".to_string());
+          action.error = Some("Catatan asli sudah tidak ada; tidak dapat ditulis ulang".to_string());
         }
       }
       AiNoteActionKind::Delete => {
@@ -1728,15 +1728,15 @@ impl SessionManager {
           let removed = store.notes.remove(idx);
           action.previous_note = Some(removed);
           action.status = AiNoteActionStatus::Executed;
-          action.summary = Some("已确认删除笔记".to_string());
+          action.summary = Some("Penghapusan catatan dikonfirmasi".to_string());
           store_mutated = true;
         } else {
           action.status = AiNoteActionStatus::Error;
-          action.error = Some("目标笔记已不存在".to_string());
+          action.error = Some("Catatan target sudah tidak ada".to_string());
         }
       }
       _ => {
-        return Err("仅改写或删除操作需要确认".to_string());
+        return Err("Hanya operasi penulisan ulang atau penghapusan yang memerlukan konfirmasi".to_string());
       }
     }
     Ok(store_mutated)
@@ -1747,41 +1747,41 @@ impl SessionManager {
     action: &mut AiNoteActionRecord,
   ) -> Result<(), String> {
     if action.status != AiNoteActionStatus::Executed {
-      return Err("当前状态不可撤销".to_string());
+      return Err("Status saat ini tidak dapat dibatalkan".to_string());
     }
     if action.kind == AiNoteActionKind::Read {
-      return Err("读取操作不支持撤销".to_string());
+      return Err("Operasi baca tidak mendukung pembatalan".to_string());
     }
     match action.kind {
       AiNoteActionKind::Create => {
         if let Some(ref nid) = action.note_id {
           store.notes.retain(|n| &n.id != nid);
         }
-        action.summary = Some("已撤销新建（笔记已移除）".to_string());
+        action.summary = Some("Pembuatan dibatalkan (catatan dihapus)".to_string());
       }
       AiNoteActionKind::Append | AiNoteActionKind::Replace => {
         let prev = action
           .previous_note
           .clone()
-          .ok_or_else(|| "缺少修改前快照，无法撤销".to_string())?;
+          .ok_or_else(|| "Snapshot sebelum perubahan hilang; tidak dapat membatalkan".to_string())?;
         if let Some(slot) = store.notes.iter_mut().find(|n| n.id == prev.id) {
           *slot = prev;
         } else {
           store.notes.push(prev);
         }
         Self::sort_notes_vec(&mut store.notes);
-        action.summary = Some("已恢复修改前内容".to_string());
+        action.summary = Some("Isi sebelum perubahan dipulihkan".to_string());
       }
       AiNoteActionKind::Delete => {
         let prev = action
           .previous_note
           .clone()
-          .ok_or_else(|| "缺少删除前快照，无法恢复".to_string())?;
+          .ok_or_else(|| "Snapshot sebelum penghapusan hilang; tidak dapat memulihkan".to_string())?;
         if !store.notes.iter().any(|n| n.id == prev.id) {
           store.notes.push(prev);
           Self::sort_notes_vec(&mut store.notes);
         }
-        action.summary = Some("已恢复被删除笔记".to_string());
+        action.summary = Some("Catatan yang dihapus dipulihkan".to_string());
       }
       AiNoteActionKind::Read => unreachable!(),
     }
@@ -1799,13 +1799,13 @@ impl SessionManager {
   ) -> Result<bool, String> {
     let mut next_action = {
       let msg = Self::find_message_mut_locked(store, scope, target_id, msg_id)
-        .ok_or_else(|| "未找到对应的消息记录".to_string())?;
+        .ok_or_else(|| "Catatan pesan terkait tidak ditemukan".to_string())?;
       msg
         .note_actions
         .iter()
         .find(|a| a.id == action_id)
         .cloned()
-        .ok_or_else(|| "未找到对应的笔记操作记录".to_string())?
+        .ok_or_else(|| "Catatan operasi catatan terkait tidak ditemukan".to_string())?
     };
     let store_mutated = Self::resolve_single_note_action_locked(store, &mut next_action, approve)?;
     if let Some(msg) = Self::find_message_mut_locked(store, scope, target_id, msg_id) {
@@ -1825,13 +1825,13 @@ impl SessionManager {
   ) -> Result<(), String> {
     let mut next_action = {
       let msg = Self::find_message_mut_locked(store, scope, target_id, msg_id)
-        .ok_or_else(|| "未找到对应的消息记录".to_string())?;
+        .ok_or_else(|| "Catatan pesan terkait tidak ditemukan".to_string())?;
       msg
         .note_actions
         .iter()
         .find(|a| a.id == action_id)
         .cloned()
-        .ok_or_else(|| "未找到对应的笔记操作记录".to_string())?
+        .ok_or_else(|| "Catatan operasi catatan terkait tidak ditemukan".to_string())?
     };
     Self::undo_single_note_action_locked(store, &mut next_action)?;
     if let Some(msg) = Self::find_message_mut_locked(store, scope, target_id, msg_id) {
@@ -1900,14 +1900,14 @@ impl SessionManager {
   ) -> Result<ManagerSnapshot, String> {
     let name = raw_name.trim().chars().take(40).collect::<String>();
     if name.is_empty() {
-      return Err("站点名称不能为空".to_string());
+      return Err("Nama situs tidak boleh kosong".to_string());
     }
     let parsed_url = Url::parse(raw_entry_url.trim())
-      .map_err(|_| "请输入合法的 HTTPS 站点地址（例如 https://chatgpt.com/）".to_string())?;
+      .map_err(|_| "Masukkan alamat situs HTTPS yang valid (misalnya https://chatgpt.com/)".to_string())?;
     if parsed_url.scheme() != "https"
       || parsed_url.host_str().is_none_or(|h| h.trim().is_empty())
     {
-      return Err("自定义站点仅支持 HTTPS 协议与有效域名".to_string());
+      return Err("Situs kustom hanya mendukung protokol HTTPS dan domain yang valid".to_string());
     }
     let short_name = raw_short_name
       .map(str::trim)
@@ -1932,7 +1932,7 @@ impl SessionManager {
     let snap = {
       let mut locked = self.inner.lock().await;
       if locked.store.custom_providers.len() >= 30 {
-        return Err("最多支持添加 30 个自定义站点".to_string());
+        return Err("Maksimal 30 situs kustom dapat ditambahkan".to_string());
       }
       let id = format!(
         "custom-{}",
@@ -1952,7 +1952,7 @@ impl SessionManager {
       if let Some(pid) = ProviderId::parse(&id) {
         locked.selected_provider_id = pid;
       }
-      locked.notice = Some(format!("已添加自定义隔离站点「{name}」"));
+      locked.notice = Some(format!("Situs terisolasi kustom “{name}” ditambahkan"));
       Self::snapshot_from_locked(&locked)
     };
     self.emit_snapshot(app, &snap);
@@ -1965,7 +1965,7 @@ impl SessionManager {
     raw_provider_id: &str,
   ) -> Result<ManagerSnapshot, String> {
     let provider_id =
-      ProviderId::parse(raw_provider_id).filter(|p| p.is_custom()).ok_or_else(|| "无效的自定义站点标识".to_string())?;
+      ProviderId::parse(raw_provider_id).filter(|p| p.is_custom()).ok_or_else(|| "ID situs kustom tidak valid".to_string())?;
     #[cfg(desktop)]
     let mut closed_keys = Vec::new();
     let snap = {
@@ -1976,7 +1976,7 @@ impl SessionManager {
         .iter()
         .position(|p| p.id == provider_id.as_str())
       else {
-        return Err("未找到目标自定义站点".to_string());
+        return Err("Situs kustom target tidak ditemukan".to_string());
       };
       let removed = locked.store.custom_providers.remove(pos);
       let mut dropped_keys = Vec::new();
@@ -2026,7 +2026,7 @@ impl SessionManager {
       self.mark_store_dirty();
       #[cfg(desktop)]
       Self::apply_desktop_layout_locked(app, &locked);
-      locked.notice = Some(format!("已删除自定义站点「{}」", removed.name));
+      locked.notice = Some(format!("Situs kustom “{}” dihapus", removed.name));
       Self::snapshot_from_locked(&locked)
     };
     #[cfg(desktop)]
@@ -2060,7 +2060,7 @@ impl SessionManager {
       let dest = Self::write_download_file(&base_dir, &filename, |output| {
         std::io::Write::write_all(output, content.as_bytes())
       })
-      .map_err(|err| format!("保存文件失败: {err}"))?;
+      .map_err(|err| format!("Gagal menyimpan file: {err}"))?;
       let id = self.download_counter.fetch_add(1, Ordering::SeqCst);
       self.record_recent_download(id, dest.clone());
       (Some(dest.to_string_lossy().to_string()), Some(id))
@@ -2089,9 +2089,9 @@ impl SessionManager {
       let mut locked = self.inner.lock().await;
       locked.protocol_capture_enabled = enabled;
       locked.notice = Some(if enabled {
-        "已开启协议抓包诊断：请在账号页面触发一次授权点击或文件上传，再到设置中导出抓包".to_string()
+        "Diagnostik paket aktif. Picu klik autentikasi atau unggahan, lalu ekspor dari Pengaturan.".to_string()
       } else {
-        "已关闭协议抓包诊断".to_string()
+        "Diagnostik paket nonaktif".to_string()
       });
       locked
         .warm_pool
@@ -2132,7 +2132,7 @@ impl SessionManager {
     #[cfg(not(desktop))]
     {
       let _ = app;
-      Err("协议抓包诊断导出仅支持桌面端".to_string())
+      Err("Ekspor diagnostik paket protokol hanya didukung di desktop".to_string())
     }
     #[cfg(desktop)]
     {
@@ -2231,11 +2231,11 @@ impl SessionManager {
         "views": captured_views,
       });
       let pretty = serde_json::to_string_pretty(&report)
-        .map_err(|e| format!("序列化抓包日志失败: {e}"))?;
+        .map_err(|e| format!("Gagal menserialisasi log paket: {e}"))?;
 
       let app_data_file = app_data_dir.join("protocol-capture.json");
       std::fs::write(&app_data_file, pretty.as_bytes())
-        .map_err(|e| format!("写入抓包日志失败: {e}"))?;
+        .map_err(|e| format!("Gagal menulis log paket: {e}"))?;
 
       let filename = format!("maam-protocol-capture-{}.json", now_ms() / 1000);
       let base_dir = self
@@ -2254,7 +2254,7 @@ impl SessionManager {
       let app_data_path = app_data_file.to_string_lossy().to_string();
       let mut locked = self.inner.lock().await;
       locked.notice = Some(format!(
-        "已导出抓包诊断（{entry_count} 条请求/帧，{script_hint_count} 条脚本线索）：{app_data_path}"
+        "Diagnostik paket diekspor ({entry_count} permintaan/frame, {script_hint_count} petunjuk skrip): {app_data_path}"
       ));
       let snap = Self::snapshot_from_locked(&locked);
       drop(locked);
@@ -2277,8 +2277,8 @@ impl SessionManager {
     raw_provider: &str,
     raw_uuid: &str,
   ) -> Result<ManagerSnapshot, String> {
-    let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
-    let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "无效的账号 UUID".to_string())?;
+    let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "ID layanan tidak valid".to_string())?;
+    let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "UUID akun tidak valid".to_string())?;
     let key = AccountKey {
       provider_id: provider_id.clone(),
       uuid: uuid.clone(),
@@ -2296,12 +2296,12 @@ impl SessionManager {
           .find(|a| a.provider_id == provider_id && a.uuid == uuid)
           .cloned()
         else {
-          return Err("未找到对应的账号记录".to_string());
+          return Err("Catatan akun terkait tidak ditemukan".to_string());
         };
         let spec = resolve_provider(&provider_id)
-          .ok_or_else(|| "未找到对应的服务配置".to_string())?;
+          .ok_or_else(|| "Konfigurasi layanan terkait tidak ditemukan".to_string())?;
         if !spec.info.enabled {
-          return Err("该服务尚未开放应用内嵌".to_string());
+          return Err("Layanan ini belum membuka penyematan dalam aplikasi".to_string());
         }
         if acc.provider_id.is_cue() && acc.auth_state == AuthState::Authenticated {
           drop(locked);
@@ -2355,7 +2355,7 @@ impl SessionManager {
         .find(|a| a.provider_id == key.provider_id && a.uuid == key.uuid)
         .cloned()
       else {
-        return Err("未找到对应的账号记录".to_string());
+        return Err("Catatan akun terkait tidak ditemukan".to_string());
       };
       if acc.provider_id.is_cue() && acc.auth_state == AuthState::Authenticated {
         drop(locked);
@@ -2375,8 +2375,8 @@ impl SessionManager {
     raw_provider: &str,
     raw_uuid: &str,
   ) -> Result<ManagerSnapshot, String> {
-    let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "无效的服务标识".to_string())?;
-    let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "无效的账号 UUID".to_string())?;
+    let provider_id = ProviderId::parse(raw_provider).ok_or_else(|| "ID layanan tidak valid".to_string())?;
+    let uuid = normalize_uuid(raw_uuid).ok_or_else(|| "UUID akun tidak valid".to_string())?;
     let key = AccountKey {
       provider_id: provider_id.clone(),
       uuid: uuid.clone(),
@@ -2397,14 +2397,14 @@ impl SessionManager {
     let (was_active, closed_desktop_view, dot_profile_dir) = {
       let mut locked = self.inner.lock().await;
       if !locked.conflicts.is_empty() {
-        return Err("存在 UUID 归属冲突，请先完成归属裁决".to_string());
+        return Err("Ada konflik kepemilikan UUID. Selesaikan penentuan kepemilikan terlebih dahulu.".to_string());
       }
       let idx = locked
         .store
         .accounts
         .iter()
         .position(|a| a.provider_id == key.provider_id && a.uuid == key.uuid)
-        .ok_or_else(|| "未找到对应的账号记录".to_string())?;
+        .ok_or_else(|| "Catatan akun terkait tidak ditemukan".to_string())?;
 
       let active_matches = locked
         .active_slot
@@ -2514,7 +2514,7 @@ impl SessionManager {
   ) -> Result<ManagerSnapshot, String> {
     let shortcut = raw_shortcut.trim().to_string();
     if shortcut.chars().count() > 80 {
-      return Err("全局快捷键长度过长".to_string());
+      return Err("Pintasan global terlalu panjang".to_string());
     }
 
     #[cfg(desktop)]
@@ -2525,7 +2525,7 @@ impl SessionManager {
         }
         let path = PathBuf::from(raw);
         if !path.is_absolute() || !path.is_dir() {
-          return Err("下载目录不可用，请重新选择".to_string());
+          return Err("Folder unduhan tidak tersedia. Pilih ulang.".to_string());
         }
         Ok(Some(path))
       })
@@ -2538,9 +2538,9 @@ impl SessionManager {
       if trimmed.is_empty() {
         None
       } else if !trimmed.starts_with("data:audio/") {
-        return Err("自定义通知音格式不支持，请选择常见音频文件".to_string());
+        return Err("Format suara peringatan kustom tidak didukung. Pilih file audio umum.".to_string());
       } else if trimmed.len() > 2_900_000 {
-        return Err("自定义通知音文件过大，请选择 2MB 以内的音频".to_string());
+        return Err("Suara peringatan kustom terlalu besar; pilih file audio di bawah 2 MB.".to_string());
       } else {
         Some(trimmed)
       }
@@ -2612,7 +2612,7 @@ impl SessionManager {
       } else if let Some(data_url) = validated_custom_data {
         let cname = validated_custom_name
           .or_else(|| previous.reply_sound_custom_name.clone())
-          .or_else(|| Some("自定义通知音".to_string()));
+          .or_else(|| Some("Suara peringatan kustom".to_string()));
         (cname, Some(data_url))
       } else {
         (
@@ -2754,13 +2754,13 @@ impl SessionManager {
         .unwrap()
         .get(&download_id)
         .cloned()
-        .ok_or_else(|| "未找到对应的下载文件记录".to_string())?;
+        .ok_or_else(|| "Catatan file unduhan terkait tidak ditemukan".to_string())?;
       platform::reveal_path_in_file_manager(&path)
     }
     #[cfg(not(desktop))]
     {
       let _ = download_id;
-      Err("当前平台不支持打开本地文件夹".to_string())
+      Err("Platform saat ini tidak mendukung membuka folder lokal".to_string())
     }
   }
 }
