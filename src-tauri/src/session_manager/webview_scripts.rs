@@ -3304,7 +3304,7 @@ pub(super) fn build_group_send_js(adapter: &SiteAdapterConfig, job_id: &str, pro
       .map((bt) => normWs(stripBaselineTail(bt)))
       .filter((s) => s.length >= 8);
     const lines = promptText.split('\n').map((l) => l.trim()).filter(Boolean);
-    const isFooterLine = (l) => l.includes('不要复述上方方括号标题') || l.includes('不要重复上方协议标签') || l.includes('不要重复以上协议标签');
+    const isFooterLine = (l) => (l.includes('不要复述上方方括号标题') || l.includes('jangan mengulang judul dalam kurung siku di atas')) || l.includes('不要重复上方协议标签') || l.includes('不要重复以上协议标签');
     const promptNeedle = (lines.length >= 2 && isFooterLine(lines[lines.length - 1]))
       ? lines[lines.length - 2]
       : (lines.length > 0 ? lines[lines.length - 1] : promptText.trim());
@@ -3315,7 +3315,8 @@ pub(super) fn build_group_send_js(adapter: &SiteAdapterConfig, job_id: &str, pro
     }) || headCandidates[0] || '';
     const promptHead = headPick.slice(0, 48);
     const endMarker = '（请直接回答「当前问题」，不要复述上方方括号标题）';
-    const baselineMarkerCount = baselineMainText ? (baselineMainText.split(endMarker).length - 1) : 0;
+    const endMarkerId = '(Jawab langsung «Pertanyaan saat ini», jangan mengulang judul dalam kurung siku di atas)';
+    const baselineMarkerCount = baselineMainText ? ((baselineMainText.split(endMarker).length - 1) + (baselineMainText.split(endMarkerId).length - 1)) : 0;
     const baselineNeedleCount = (baselineMainText && promptNeedle) ? (baselineMainText.split(promptNeedle).length - 1) : 0;
     const baselineHeadCount = (baselineMainText && promptHead) ? (baselineMainText.split(promptHead).length - 1) : 0;
     const busyRe = /Researching\s+\w+|Searching\s+for\b|正在搜索|正在联网搜索|正在检索|正在读取|正在解析|正在加载|正在生成|正在处理|努力思考中|努力工作中/gi;
@@ -3888,9 +3889,9 @@ pub(super) fn build_group_poll_js(adapter: &SiteAdapterConfig, job_id: &str) -> 
       const nt = normWs(s);
       if (nt.length >= 12 && promptNormWs.includes(nt)) return true;
       if (job.promptHead && s.includes(job.promptHead) && s.length <= promptNorm.length + 120) return true;
-      if (promptNorm.startsWith('[阶段要求]') && s.startsWith('[阶段要求]') && s.length <= promptNorm.length + 120) return true;
+      if ((promptNorm.startsWith('[阶段要求]') || promptNorm.startsWith('[Syarat tahap]')) && ((s.startsWith('[阶段要求]') || s.startsWith('[Syarat tahap]')) || s.startsWith('[Syarat tahap]')) && s.length <= promptNorm.length + 120) return true;
       if (job.promptNeedle && s === job.promptNeedle && s.length <= promptNorm.length + 12) return true;
-      if ((s.includes('不要复述上方方括号标题') || s.includes('不要重复上方协议标签') || s.includes('不要重复以上协议标签')) && (s.includes('[当前问题]') || s.includes('[用户问题]') || s.includes('[当前群聊发言]'))) return true;
+      if (((s.includes('不要复述上方方括号标题') || s.includes('jangan mengulang judul dalam kurung siku di atas')) || s.includes('不要重复上方协议标签') || s.includes('不要重复以上协议标签')) && ((s.includes('[当前问题]') || s.includes('[Pertanyaan saat ini]')) || s.includes('[用户问题]') || s.includes('[当前群聊发言]'))) return true;
       return false;
     };
 
@@ -4055,9 +4056,13 @@ pub(super) fn build_group_poll_js(adapter: &SiteAdapterConfig, job_id: &str) -> 
 
     const fullMain = extractCleanText(searchRoot, true);
     const endMarker = '（请直接回答「当前问题」，不要复述上方方括号标题）';
-    const markerIdx = fullMain.lastIndexOf(endMarker);
+    const endMarkerId = '(Jawab langsung «Pertanyaan saat ini», jangan mengulang judul dalam kurung siku di atas)';
+    const markerIdxZh = fullMain.lastIndexOf(endMarker);
+    const markerIdxId = fullMain.lastIndexOf(endMarkerId);
+    const markerIdx = Math.max(markerIdxZh, markerIdxId);
+    const markerLen = markerIdxId > markerIdxZh ? endMarkerId.length : endMarker.length;
     const needleIdx = job.promptNeedle ? fullMain.lastIndexOf(job.promptNeedle) : -1;
-    const curMarkerCount = fullMain ? (fullMain.split(endMarker).length - 1) : 0;
+    const curMarkerCount = fullMain ? ((fullMain.split(endMarker).length - 1) + (fullMain.split(endMarkerId).length - 1)) : 0;
     const curNeedleCount = (fullMain && job.promptNeedle) ? (fullMain.split(job.promptNeedle).length - 1) : 0;
     const curHeadCount = (fullMain && job.promptHead) ? (fullMain.split(job.promptHead).length - 1) : 0;
     const hasNewMarker = curMarkerCount > (job.baselineMarkerCount || 0);
@@ -4084,7 +4089,7 @@ pub(super) fn build_group_poll_js(adapter: &SiteAdapterConfig, job_id: &str) -> 
         const rawT = getNodeText(el);
         if (!rawT) continue;
         if (isBaselineNode(el) && (!hasNewUserTurn || isOldBaselineText(rawT))) continue;
-        if (matchesPromptSig(rawT) || (hasNewMarker && !isBaselineNode(el) && rawT.includes(endMarker))) {
+        if (matchesPromptSig(rawT) || (hasNewMarker && !isBaselineNode(el) && (rawT.includes(endMarker) || rawT.includes(endMarkerId)))) {
           userIdx = i;
           break;
         }
@@ -4101,7 +4106,7 @@ pub(super) fn build_group_poll_js(adapter: &SiteAdapterConfig, job_id: &str) -> 
           const v = (tNode.nodeValue || '').trim();
           if (!v) continue;
           if (isBaselineNode(p) && (!hasNewUserTurn || isOldBaselineText(v))) continue;
-          if (matchesPromptSig(v) || (hasNewMarker && !isBaselineNode(p) && v.includes(endMarker))) {
+          if (matchesPromptSig(v) || (hasNewMarker && !isBaselineNode(p) && (v.includes(endMarker) || v.includes(endMarkerId)))) {
             userAnchorEl = p;
           }
         }
@@ -4265,7 +4270,7 @@ pub(super) fn build_group_poll_js(adapter: &SiteAdapterConfig, job_id: &str) -> 
       if (!candidateText) {
         let sliceStart = -1;
         if (hasNewMarker && markerIdx >= 0) {
-          sliceStart = markerIdx + endMarker.length;
+          sliceStart = markerIdx + markerLen;
         } else if (hasNewNeedle && needleIdx >= 0) {
           sliceStart = needleIdx + job.promptNeedle.length;
         }
@@ -4618,6 +4623,7 @@ pub(super) fn build_group_sync_latest_js(
     const rawUserContent = __QUERY__;
     const matchOriginal = __MATCH_ORIGINAL__;
     const endMarker = '（请直接回答「当前问题」，不要复述上方方括号标题）';
+    const endMarkerId = '(Jawab langsung «Pertanyaan saat ini», jangan mengulang judul dalam kurung siku di atas)';
 
     const isVisibleEl = (el, minW = 16, minH = 12) => {
       if (!el || !el.isConnected) return false;
@@ -4855,8 +4861,8 @@ pub(super) fn build_group_sync_latest_js(
       if (rawQ && s === rawQ) return true;
       const ns = normWs(s);
       if (rawQNorm && ns.length >= 12 && rawQNorm.includes(ns)) return true;
-      if ((s.includes('不要复述上方方括号标题') || s.includes('不要重复上方协议标签') || s.includes('不要重复以上协议标签')) && (s.includes('[当前问题]') || s.includes('[用户问题]') || s.includes('[当前群聊发言]'))) return true;
-      if (s.startsWith('[阶段要求]') && s.includes(endMarker)) return true;
+      if (((s.includes('不要复述上方方括号标题') || s.includes('jangan mengulang judul dalam kurung siku di atas')) || s.includes('不要重复上方协议标签') || s.includes('不要重复以上协议标签')) && ((s.includes('[当前问题]') || s.includes('[Pertanyaan saat ini]')) || s.includes('[用户问题]') || s.includes('[当前群聊发言]'))) return true;
+      if ((s.startsWith('[阶段要求]') || s.startsWith('[Syarat tahap]')) && (s.includes(endMarker) || s.includes(endMarkerId))) return true;
       return false;
     };
 
@@ -4919,7 +4925,7 @@ pub(super) fn build_group_sync_latest_js(
     if (!userAnchorEl) {
       for (let i = allNodes.length - 1; i >= 0; i--) {
         const rawT = getNodeText(allNodes[i]);
-        if (rawT && (rawT.includes(endMarker) || rawT.includes('[当前问题]') || rawT.includes('[阶段要求]'))) {
+        if (rawT && ((rawT.includes(endMarker) || rawT.includes(endMarkerId)) || (rawT.includes('[当前问题]') || rawT.includes('[Pertanyaan saat ini]')) || (rawT.includes('[阶段要求]') || rawT.includes('[Syarat tahap]')))) {
           userAnchorEl = allNodes[i];
           break;
         }
@@ -4932,7 +4938,7 @@ pub(super) fn build_group_sync_latest_js(
             const p = tNode.parentElement;
             if (!p || isExcluded(p)) continue;
             const v = (tNode.nodeValue || '').trim();
-            if (v && (v.includes(endMarker) || v.includes('[当前问题]') || v.includes('[阶段要求]'))) {
+            if (v && ((v.includes(endMarker) || v.includes(endMarkerId)) || (v.includes('[当前问题]') || v.includes('[Pertanyaan saat ini]')) || (v.includes('[阶段要求]') || v.includes('[Syarat tahap]')))) {
               userAnchorEl = p;
             }
           }
@@ -5042,7 +5048,7 @@ pub(super) fn build_group_sync_latest_js(
         if (userTurnBox && isBeforeUserAnchor(el)) continue;
         if (el.getAttribute('data-message-author-role') === 'user' || el.getAttribute('data-role') === 'user') continue;
         const rawT = getNodeText(el);
-        if (!rawT || rawT.includes('[阶段要求]') || rawT.includes(endMarker) || (qNeedle && rawT.includes(qNeedle))) continue;
+        if (!rawT || (rawT.includes('[阶段要求]') || rawT.includes('[Syarat tahap]')) || (rawT.includes(endMarker) || rawT.includes(endMarkerId)) || (qNeedle && rawT.includes(qNeedle))) continue;
         const t = cleanChrome(rawT);
         if (!t || isPromptOverlap(t)) continue;
         text = t;

@@ -4937,7 +4937,7 @@ pub async fn send_and_stream_reply_with_auto_approve(
     }
   };
   let effective_prompt = if prompt.trim().is_empty() && !items.is_empty() {
-    "请查看并处理我上传的附件。"
+    "Lihat dan proses lampiran yang saya unggah."
   } else {
     prompt
   };
@@ -5056,6 +5056,26 @@ pub async fn resolve_approval_and_resume(
     None,
   )
   .await
+}
+
+/// Read-only variant of `poll_and_decide_pending_approvals`: fetch the
+/// account's pending approvals (GET /approvals) without deciding any of
+/// them, so the caller can notify the user that an approval is waiting.
+/// Never approves or rejects anything.
+pub async fn poll_pending_approvals(
+  proxy_url: Option<&url::Url>,
+  cookie_header: &str,
+) -> Result<Vec<DirectApprovalRequest>, String> {
+  if cookie_header.trim().is_empty() {
+    return Ok(Vec::new());
+  }
+  let client = build_protocol_http_client(proxy_url, 15)?;
+  let mut conn = match connect_muse_noise(&client, proxy_url, cookie_header).await {
+    ProtocolOutcome::Ok(c) => c,
+    ProtocolOutcome::NeedsAuth(m) | ProtocolOutcome::FallbackWebView(m) => return Err(m),
+    ProtocolOutcome::NeedsApproval { .. } => return Ok(Vec::new()),
+  };
+  Ok(conn.fetch_all_pending_approvals().await)
 }
 
 pub async fn poll_and_decide_pending_approvals<F>(
