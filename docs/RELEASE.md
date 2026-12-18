@@ -2,7 +2,7 @@
 
 Atas persetujuan Jawwad 15 Des 2026 (urutan Tahap 1b → 2 → 3). Fork publik
 jawaddevisser-coder/museaix, nama MuseAIX, application ID
-`io.github.jawaddevisser.museaix`, versi 0.8.1 (versionCode 8001).
+`io.github.jawaddevisser.museaix`, versi 0.8.2 (versionCode 8002).
 
 > **Build rilis ini INTERNAL.** Gerbang lisensi sing-box di bawah wajib
 > dilewati sebelum distribusi biner publik apa pun.
@@ -14,7 +14,7 @@ jawaddevisser-coder/museaix, nama MuseAIX, application ID
 | APK | `~/workspace/telegram-markas/musex/museaix-release-arm64.apk` |
 | Ukuran | 73.757.528 byte (±70 MB; debug arm64 ±351 MB) |
 | SHA-256 APK | `5b591edd36578c3b72688ae7e6adc62882844a873ae7da5ebd59ae441a51786a` |
-| Package / versi | `io.github.jawaddevisser.museaix`, versionCode 8001, versionName 0.8.1 |
+| Package / versi | `io.github.jawaddevisser.museaix`, versionCode 8002, versionName 0.8.2 |
 | Label | MuseAIX; launchable `io.github.jawaddevisser.museaix.MainActivity` |
 | minSdk / targetSdk / compileSdk | 24 / 37 / 37 |
 | ABI | hanya `arm64-v8a` (`libmulti_agent_account_manager_lib.so` 44.922.112 byte + `libdiehao_sing_box.so` 26.873.272 byte) |

@@ -514,6 +514,20 @@ impl Database {
         (loaded, index)
       }
       SCHEMA => {
+        // Self-healing: a database already stamped with the current
+        // schema version but missing the additive MSG-02/ACC-07 tables
+        // (partial or reconstructed migration) must still open; the
+        // tables are created empty and existing data is untouched.
+        transaction.execute_batch(
+          "CREATE TABLE IF NOT EXISTS notifications (
+             owner TEXT NOT NULL, id TEXT NOT NULL, position INTEGER NOT NULL,
+             payload TEXT NOT NULL, PRIMARY KEY(owner, id)
+           ) WITHOUT ROWID;
+           CREATE TABLE IF NOT EXISTS account_groups (
+             owner TEXT NOT NULL, id TEXT NOT NULL, position INTEGER NOT NULL,
+             payload TEXT NOT NULL, PRIMARY KEY(owner, id)
+           ) WITHOUT ROWID;",
+        )?;
         let (mut loaded, index) = Reader::load(&transaction, false)?;
         decrypt_report =
           crate::secure_storage::decrypt_store_secrets(&mut loaded, &secret_key);
@@ -522,7 +536,13 @@ impl Database {
       _ => return Err("Versi database tidak kompatibel; gunakan MuseAIX versi yang lebih baru".into()),
     };
     transaction.commit()?;
-    connection.execute_batch("PRAGMA journal_mode=WAL;")?;
+    // Best-effort: the migration/open above already committed, so a
+    // WAL switch failure must not fail the whole open (which would
+    // hide the user's data behind a load-error notice on first launch
+    // after an upgrade). Log and continue in rollback-journal mode.
+    if let Err(error) = connection.execute_batch("PRAGMA journal_mode=WAL;") {
+      crate::log_line!("journal_mode=WAL gagal, lanjut tanpa WAL: {error}");
+    }
     if migrated {
       trim_cache(&mut store);
     }

@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- Permission audit (Stage 1b, S6). Kept permissions map to retained
          features; removed: ACCESS_NETWORK_STATE (no code reads network
          state), WRITE_EXTERNAL_STORAGE/READ_EXTERNAL_STORAGE legacy
@@ -20,6 +21,23 @@
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
     <application android:networkSecurityConfig="@xml/maam_network_security_config">
+        <!-- SLOT-01 is opt-in (default off), so WorkManager must not
+             initialize at process start: its App Startup initializer
+             runs before MainActivity for every user and is the prime
+             suspect in the 0.8.1 force-close on Android 11. Removing
+             the initializer meta-data makes Slot Keeper truly opt-in;
+             SlotKeeper.configure() initializes WorkManager lazily,
+             only when the user enables the feature. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
         <provider
             android:name="com.ldjx.accountmanager.AccountDownloadFileProvider"
             android:authorities="${applicationId}.downloadprovider"

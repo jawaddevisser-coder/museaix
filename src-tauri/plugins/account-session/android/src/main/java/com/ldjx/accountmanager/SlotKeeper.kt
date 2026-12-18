@@ -11,6 +11,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import androidx.work.Configuration
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.PeriodicWorkRequestBuilder
@@ -59,6 +60,23 @@ internal object SlotKeeper {
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    /**
+     * Lazy WorkManager access. The App Startup initializer is removed
+     * from the manifest (see AndroidManifest.xml) so an opt-in feature
+     * has no process-start footprint; WorkManager is initialized here,
+     * on first actual use, and any failure surfaces as a rejected
+     * toggle command instead of a launch crash.
+     */
+    private fun workManager(context: Context): WorkManager {
+        val appContext = context.applicationContext
+        return try {
+            WorkManager.getInstance(appContext)
+        } catch (e: IllegalStateException) {
+            WorkManager.initialize(appContext, Configuration.Builder().build())
+            WorkManager.getInstance(appContext)
+        }
+    }
+
     fun configure(context: Context, enabled: Boolean, intervalMins: Int, accountsJson: String) {
         val interval = clampIntervalMins(intervalMins)
         prefs(context).edit()
@@ -67,7 +85,7 @@ internal object SlotKeeper {
             .putString(KEY_ACCOUNTS_JSON, if (enabled) accountsJson else "[]")
             .putLong(KEY_CONFIGURED_AT_MS, System.currentTimeMillis())
             .apply()
-        val workManager = WorkManager.getInstance(context.applicationContext)
+        val workManager = workManager(context)
         if (!enabled) {
             workManager.cancelUniqueWork(UNIQUE_WORK_NAME)
             return
