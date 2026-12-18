@@ -1,7 +1,7 @@
 {
   "name": "multi-agent-account-manager",
   "private": true,
-  "version": "0.8.2",
+  "version": "0.8.3",
   "homepage": "https://github.com/ldjx7/multi-agent-account-manager",
   "type": "module",
   "scripts": {

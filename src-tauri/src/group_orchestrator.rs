@@ -71,22 +71,22 @@ pub fn build_commander_system_instruction(
     let example_lines = if workers.len() >= 2 {
       let second_slot = workers[1].slot.as_str();
       format!(
-        "@{first_slot}: 给协作者{first_slot}的具体分工内容与产出要求\n@{second_slot}: 给协作者{second_slot}的具体分工内容与产出要求"
+        "@{first_slot}: Isi pembagian tugas dan syarat hasil untuk Kolaborator {first_slot}\n@{second_slot}: Isi pembagian tugas dan syarat hasil untuk Kolaborator {second_slot}"
       )
     } else {
-      format!("@{first_slot}: 给协作者{first_slot}的具体分工内容与产出要求")
+      format!("@{first_slot}: Isi pembagian tugas dan syarat hasil untuk Kolaborator {first_slot}")
     };
     let roster = workers
       .iter()
       .map(|w| match w.role.as_deref().map(str::trim).filter(|r| !r.is_empty()) {
-        Some(r) => format!("- 协作者{}（擅长：{}）", w.slot, r),
-        None => format!("- 协作者{}", w.slot),
+        Some(r) => format!("- Kolaborator {} (keahlian: {})", w.slot, r),
+        None => format!("- Kolaborator {}", w.slot),
       })
       .collect::<Vec<_>>()
       .join("\n");
 
     return format!(
-      "请帮我先把下面这个需求拆解成可并行推进的分工任务，分别交给我身边的同事去完成：\n\n需求：{goal_trim}\n\n可协助的同事：\n{roster}\n\n请按以下要求整理分工：\n1. 这一步只需要你拆解任务并分配给他们，不要代替他们直接把全部成品写出来。\n2. 请直接用以下格式逐行写出每个人的具体任务与产出要求：\n{example_lines}\n3. 仅当用户只是纯打招呼（例如「你好」）而没有任何实际需求时，才直接简短回复。"
+      "Bantu saya memecah kebutuhan berikut menjadi tugas-tugas pembagian kerja yang dapat berjalan paralel, lalu serahkan masing-masing kepada rekan di sekitar saya untuk diselesaikan:\n\nKebutuhan: {goal_trim}\n\nRekan yang dapat membantu:\n{roster}\n\nSusun pembagian tugas sesuai syarat berikut:\n1. Pada langkah ini kamu hanya perlu memecah tugas dan membagikannya kepada mereka; jangan menulis seluruh hasil akhir menggantikan mereka.\n2. Tulis tugas konkret dan syarat hasil tiap orang baris demi baris langsung dengan format berikut:\n{example_lines}\n3. Hanya bila pengguna sekadar menyapa (misalnya «Halo») tanpa kebutuhan nyata apa pun, balas singkat secara langsung.\n4. Selalu balas mengikuti bahasa pengguna: bila pengguna menulis Bahasa Indonesia, balas dalam Bahasa Indonesia; jangan beralih ke bahasa lain kecuali diminta."
     );
   }
 
@@ -107,10 +107,10 @@ pub fn build_commander_system_instruction(
   let example_lines = if workers.len() >= 2 {
     let second_tag = worker_tag(&workers[1]);
     format!(
-      "@{first_tag}: 给 {first_tag} 的具体分工内容与产出要求\n@{second_tag}: 给 {second_tag} 的具体分工内容与产出要求"
+      "@{first_tag}: Isi pembagian tugas dan syarat hasil untuk {first_tag}\n@{second_tag}: Isi pembagian tugas dan syarat hasil untuk {second_tag}"
     )
   } else {
-    format!("@{first_tag}: 给 {first_tag} 的具体分工内容与产出要求")
+    format!("@{first_tag}: Isi pembagian tugas dan syarat hasil untuk {first_tag}")
   };
 
   let roster = workers
@@ -118,7 +118,7 @@ pub fn build_commander_system_instruction(
     .map(|w| {
       let tag = worker_tag(w);
       match w.role.as_deref().map(str::trim).filter(|r| !r.is_empty()) {
-        Some(r) => format!("- @{tag}（分工：{r}）"),
+        Some(r) => format!("- @{tag} (pembagian tugas: {r})"),
         None => format!("- @{tag}"),
       }
     })
@@ -126,7 +126,7 @@ pub fn build_commander_system_instruction(
     .join("\n");
 
   format!(
-    "请担任本次协作的任务统筹（第 {round}/{max_rounds} 轮），根据下方目标为团队成员拆解并分配并行子任务。\n\n用户目标：\n{goal_trim}\n\n可分配的协作者：\n{roster}\n\n执行规则：\n1. 这一步请重点做好拆解与分工，不要代替协作者直接把最终成品全部写完。\n2. 请按下面格式为每位被分配任务的协作者单独写一行指令（请原样保留 @ 后的完整成员标识，不要改用 A/B 等字母代号）：\n{example_lines}\n3. 仅当用户只是纯打招呼（例如「你好」）而没有任何实质任务时，才直接简短回复。"
+    "Jadilah koordinator tugas kolaborasi ini (putaran {round}/{max_rounds}); berdasarkan tujuan di bawah, pecah dan bagikan subtugas paralel kepada anggota tim.\n\nTujuan pengguna:\n{goal_trim}\n\nKolaborator yang dapat ditugaskan:\n{roster}\n\nAturan pelaksanaan:\n1. Pada langkah ini utamakan pemecahan dan pembagian tugas; jangan menulis seluruh hasil akhir menggantikan kolaborator.\n2. Tulis satu baris instruksi terpisah untuk tiap kolaborator yang ditugaskan dengan format berikut (pertahankan identitas anggota lengkap sesudah @ persis seperti aslinya, jangan menggantinya dengan kode huruf seperti A/B):\n{example_lines}\n3. Hanya bila pengguna sekadar menyapa (misalnya «Halo») tanpa tugas nyata apa pun, balas singkat secara langsung.\n4. Selalu balas mengikuti bahasa pengguna: bila pengguna menulis Bahasa Indonesia, balas dalam Bahasa Indonesia; jangan beralih ke bahasa lain kecuali diminta."
   )
 }
 
@@ -140,11 +140,11 @@ pub fn build_worker_task_instruction(
   let task_clip: String = subtask.trim().chars().take(3000).collect();
   if is_hark {
     format!(
-      "整体需求：\n{goal_clip}\n\n请你重点完成下面这一部分任务：\n{task_clip}\n\n请直接输出完整、清晰的结果。"
+      "Kebutuhan keseluruhan:\n{goal_clip}\n\nUtamakan menyelesaikan bagian tugas berikut:\n{task_clip}\n\nKeluarkan hasil yang lengkap dan jelas secara langsung. Selalu balas mengikuti bahasa pengguna: bila pengguna menulis Bahasa Indonesia, balas dalam Bahasa Indonesia; jangan beralih ke bahasa lain kecuali diminta."
     )
   } else {
     format!(
-      "整体目标：\n{goal_clip}\n\n你负责的专项子任务：\n{task_clip}\n\n请专注完成你的子任务并给出清晰、完整的结果。"
+      "Tujuan keseluruhan:\n{goal_clip}\n\nSubtugas khusus yang menjadi tanggung jawabmu:\n{task_clip}\n\nFokus selesaikan subtugasmu dan berikan hasil yang jelas dan lengkap. Selalu balas mengikuti bahasa pengguna: bila pengguna menulis Bahasa Indonesia, balas dalam Bahasa Indonesia; jangan beralih ke bahasa lain kecuali diminta."
     )
   }
 }
@@ -160,13 +160,13 @@ pub fn build_commander_synthesis_instruction(
   let mut parts = Vec::with_capacity(results.len());
   for (slot, label, res) in results {
     let header = if is_hark {
-      format!("### 协作者{slot} 提交的内容")
+      format!("### Isi yang diserahkan Kolaborator {slot}")
     } else {
       let clean_label = label.trim().trim_start_matches('@');
       if clean_label.is_empty() {
-        format!("### 协作者 @{slot} 产出")
+        format!("### Hasil Kolaborator @{slot}")
       } else {
-        format!("### @{clean_label} 产出")
+        format!("### Hasil @{clean_label}")
       }
     };
     match res {
@@ -175,7 +175,7 @@ pub fn build_commander_synthesis_instruction(
         parts.push(format!("{header}\n{body}"));
       }
       Err(err) => {
-        parts.push(format!("{header}\n[执行失败: {err}]"));
+        parts.push(format!("{header}\n[Pelaksanaan gagal: {err}]"));
       }
     }
   }
@@ -183,12 +183,12 @@ pub fn build_commander_synthesis_instruction(
 
   if is_hark {
     let round_hint = if round < max_rounds {
-      "如果以上内容已经足以回应需求，请直接为我整合成最终完整的成品答案（此时不要再写 `@A:` 分配行）；只有当某位同事执行失败或仍缺关键信息时，才用 `@A: 补充任务` 格式单独追补一句。"
+      "Bila isi di atas sudah cukup untuk menjawab kebutuhan, gabungkan langsung menjadi jawaban akhir yang lengkap (saat itu jangan lagi menulis baris penugasan `@A:`); hanya bila seorang rekan gagal melaksanakan atau masih ada informasi penting yang kurang, tambahkan satu kalimat susulan dengan format `@A: Tugas tambahan`."
     } else {
-      "请直接综合以上各位同事提交的内容，为我整理输出最终完整的成品答案（不要再写 `@A:` 分配行）。"
+      "Gabungkan langsung isi yang diserahkan para rekan di atas, lalu susun dan keluarkan jawaban akhir yang lengkap (jangan lagi menulis baris penugasan `@A:`)."
     };
     return format!(
-      "原始需求：\n{goal_clip}\n\n各位协作者提交的内容如下：\n{joined}\n\n{round_hint}"
+      "Kebutuhan awal:\n{goal_clip}\n\nIsi yang diserahkan para kolaborator adalah sebagai berikut:\n{joined}\n\n{round_hint}\n\nSelalu balas mengikuti bahasa pengguna: bila pengguna menulis Bahasa Indonesia, balas dalam Bahasa Indonesia; jangan beralih ke bahasa lain kecuali diminta."
     );
   }
 
@@ -196,18 +196,18 @@ pub fn build_commander_synthesis_instruction(
     .first()
     .map(|(_, lbl, _)| lbl.trim().trim_start_matches('@'))
     .filter(|s| !s.is_empty())
-    .unwrap_or("成员名");
+    .unwrap_or("nama-anggota");
   let round_hint = if round < max_rounds {
     format!(
-      "当前为第 {round}/{max_rounds} 轮结果验收：若结果已齐备，请直接整合输出最终完整答案（不要再写 `@{first_example}:` 分配行）；仅当某位协作者执行失败或仍缺关键信息时，才用 `@{first_example}: 补充任务` 格式继续追派。"
+      "Ini pemeriksaan hasil putaran {round}/{max_rounds}: bila hasil sudah lengkap, gabungkan dan keluarkan jawaban akhir yang lengkap secara langsung (jangan lagi menulis baris penugasan `@{first_example}:`); hanya bila seorang kolaborator gagal melaksanakan atau masih ada informasi penting yang kurang, lanjutkan penugasan susulan dengan format `@{first_example}: Tugas tambahan`."
     )
   } else {
     format!(
-      "已达本轮协作上限（第 {round}/{max_rounds} 轮），请直接综合以上成员产出，向用户给出最终完整结论（不要再写 `@{first_example}:` 分配行）。"
+      "Batas putaran kolaborasi ini sudah tercapai (putaran {round}/{max_rounds}); gabungkan langsung hasil para anggota di atas dan berikan kesimpulan akhir yang lengkap kepada pengguna (jangan lagi menulis baris penugasan `@{first_example}:`)."
     )
   };
   format!(
-    "用户目标：\n{goal_clip}\n\n各协作者回传结果：\n{joined}\n\n{round_hint}"
+    "Tujuan pengguna:\n{goal_clip}\n\nHasil yang dikembalikan para kolaborator:\n{joined}\n\n{round_hint}\n\nSelalu balas mengikuti bahasa pengguna: bila pengguna menulis Bahasa Indonesia, balas dalam Bahasa Indonesia; jangan beralih ke bahasa lain kecuali diminta."
   )
 }
 
@@ -264,7 +264,10 @@ fn match_worker<'a>(
   }
 
   let base_candidate = strip_trailing_parens(clean);
-  let slot_candidate = if let Some(rest) = base_candidate.strip_prefix("协作者") {
+  let slot_candidate = if let Some(rest) = base_candidate
+    .strip_prefix("协作者")
+    .or_else(|| base_candidate.strip_prefix("Kolaborator"))
+  {
     Some(rest.trim())
   } else if has_at || allow_bare_slot {
     Some(base_candidate)
@@ -350,7 +353,7 @@ fn parse_directive_line<'a>(
 ) -> Option<(&'a CommanderWorker, String)> {
   let after_list = strip_list_prefix(raw_line);
   let s = after_list.trim_start_matches(['*', '_', '`']).trim_start();
-  if !(s.starts_with('@') || s.starts_with("协作者")) {
+  if !(s.starts_with('@') || s.starts_with("协作者") || s.starts_with("Kolaborator")) {
     return None;
   }
 
@@ -413,7 +416,7 @@ fn extract_dispatch_fenced_block(reply: &str) -> Option<(&str, &str)> {
 
 pub fn dot_dispatch_instruction(instruction: &str) -> String {
   format!(
-    "{instruction}\n\n请在末尾附上完整的 ```dispatch 代码块，正文为 JSON。JSON 必须包含 tasks 数组，数组元素包含 member 和 task。member 保留上述完整成员标识，task 写出具体任务。直接答复时，把完整答复放在代码块前，tasks 留空。"
+    "{instruction}\n\nLampirkan blok kode ```dispatch yang lengkap di akhir, dengan badan berupa JSON. JSON harus memuat array tasks, dan tiap elemen array memuat member dan task. Pertahankan identitas anggota lengkap di atas pada member, dan tulis tugas konkret pada task. Bila menjawab langsung, letakkan jawaban lengkap sebelum blok kode dan kosongkan tasks."
   )
 }
 
@@ -582,7 +585,7 @@ pub fn replace_slot_mentions_for_display(reply: &str, workers: &[CommanderWorker
         .unwrap_or(true);
       if prev_ok {
         let after_at = &rest[1..];
-        for prefix in ["协作者", ""] {
+        for prefix in ["协作者", "Kolaborator", ""] {
           if let Some(after_prefix) = after_at.strip_prefix(prefix) {
             for (slot, rep) in &ordered {
               if after_prefix.starts_with(slot) {
@@ -606,7 +609,10 @@ pub fn replace_slot_mentions_for_display(reply: &str, workers: &[CommanderWorker
           }
         }
       }
-    } else if let Some(after_prefix) = rest.strip_prefix("协作者") {
+    } else if let Some(after_prefix) = rest
+        .strip_prefix("协作者")
+        .or_else(|| rest.strip_prefix("Kolaborator"))
+      {
       for (slot, rep) in &ordered {
         if after_prefix.starts_with(slot) {
           let after_slot = &after_prefix[slot.len()..];
@@ -617,7 +623,11 @@ pub fn replace_slot_mentions_for_display(reply: &str, workers: &[CommanderWorker
             .unwrap_or(true);
           if next_ok {
             out.push_str(rep);
-            idx += "协作者".len() + slot.len();
+            idx += if rest.starts_with("协作者") {
+          "协作者".len()
+        } else {
+          "Kolaborator".len()
+        } + slot.len();
             matched = true;
             break;
           }
@@ -785,8 +795,8 @@ mod tests {
     assert!(!prompt.contains("@gmail.com"));
     assert!(!prompt.contains("Muse"));
     assert!(!prompt.contains("Cue"));
-    assert!(prompt.contains("协作者A（擅长：结构设计）"));
-    assert!(prompt.contains("协作者B"));
+    assert!(prompt.contains("Kolaborator A (keahlian: 结构设计)"));
+    assert!(prompt.contains("Kolaborator B"));
     assert!(prompt.contains("@A:"));
     assert!(prompt.contains("帮我做一份Rust学习计划"));
   }
