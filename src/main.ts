@@ -225,8 +225,10 @@ const ICON_PROXY_STATUS = `<svg viewBox="0 0 16 16" width="13" height="13" fill=
 
 type SettingsTab = "general" | "appearance" | "automation" | "notifications" | "integrations" | "network" | "about";
 
-// Versi aplikasi; jaga sinkron dengan package.json dan src-tauri/tauri.conf.json.
-const APP_VERSION = "0.8.0";
+// Versi aplikasi disuntikkan Vite dari package.json (lihat vite.config.ts),
+// jadi label About selalu mengikuti versi build sebenarnya.
+declare const __APP_VERSION__: string;
+const APP_VERSION = __APP_VERSION__;
 
 type ModalMode =
   | { kind: "none" }
@@ -2544,6 +2546,7 @@ function notificationKindLabel(kind: string): string {
     case "group": return t("群聊回复");
     case "direct": return t("直聊回复");
     case "alert": return t("账号提醒");
+    case "approval": return t("等待批准");
     case "update": return t("发现新版本");
     default: return t("消息提醒");
   }
