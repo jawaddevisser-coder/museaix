@@ -1526,6 +1526,7 @@ export const indonesian = {
   "群聊回复": "Balasan grup",
   "直聊回复": "Balasan langsung",
   "账号提醒": "Peringatan akun",
+  "等待批准": "Menunggu persetujuan",
   "发现新版本，点击查看更新": "Versi baru tersedia, ketuk untuk melihat pembaruan",
   "Slot Keeper 后台保活检查（Android）": "Slot Keeper — Pemeriksaan Slot Akun di Background (Android)",
   "开启 Slot Keeper（默认关闭，需手动开启）": "Aktifkan Slot Keeper (bawaan mati, harus diaktifkan manual)",

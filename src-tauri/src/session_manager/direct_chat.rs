@@ -131,7 +131,7 @@ impl SessionManager {
       .into_iter()
       .rev()
       .map(|m| {
-        let speaker = if m.role == "user" { "用户" } else { "助手" };
+        let speaker = if m.role == "user" { "Pengguna" } else { "Asisten" };
         let snippet = m.content.trim().chars().take(600).collect::<String>();
         format!("{}: {}", speaker, snippet)
       })
@@ -140,7 +140,7 @@ impl SessionManager {
       None
     } else {
       Some(format!(
-        "以下是同一会话中的近期上下文，请承接语境继续回复用户最新问题：\n{}\n\n用户最新问题：{}",
+        "Berikut konteks terkini dari percakapan yang sama; lanjutkan sesuai konteks untuk menjawab pertanyaan terbaru pengguna:\n{}\n\nPertanyaan terbaru pengguna: {}",
         history.join("\n"),
         latest_user_content
       ))
@@ -1099,7 +1099,7 @@ impl SessionManager {
       let last_remote_event_id = locked.store.cue_direct_chats[pos].last_remote_event_id.clone();
       let mut ctx_prompt = if key.provider_id.is_muse() || key.provider_id.is_external() {
         let base_p = if content.is_empty() && !atts.is_empty() {
-          "请查看并处理我上传的附件。"
+          "Lihat dan proses lampiran yang saya unggah."
         } else {
           content.as_str()
         };
@@ -1122,7 +1122,7 @@ impl SessionManager {
         let note_prefix = note_agent::build_note_index_prompt(&locked.store.notes);
         let base_user = ctx_prompt.take().unwrap_or_else(|| {
           if content.is_empty() && !atts.is_empty() {
-            "请查看并处理我上传的附件。".to_string()
+            "Lihat dan proses lampiran yang saya unggah.".to_string()
           } else {
             content.clone()
           }
@@ -1135,7 +1135,7 @@ impl SessionManager {
           crate::desktop_tools::reset_chat_desktop_session(&chat_key);
           let base_user = ctx_prompt.take().unwrap_or_else(|| {
             if content.is_empty() && !atts.is_empty() {
-              "请查看并处理我上传的附件。".to_string()
+              "Lihat dan proses lampiran yang saya unggah.".to_string()
             } else {
               content.clone()
             }
@@ -1147,7 +1147,7 @@ impl SessionManager {
       if let Some(ref attach_note) = cached_attach_note {
         let base_user = ctx_prompt.take().unwrap_or_else(|| {
           if content.is_empty() && !atts.is_empty() {
-            "请查看并处理我上传的附件。".to_string()
+            "Lihat dan proses lampiran yang saya unggah.".to_string()
           } else {
             content.clone()
           }
@@ -1314,7 +1314,7 @@ impl SessionManager {
                   let mid_ap = assistant_msg_id.clone();
                   let loop_res = crate::group_transport::execute_openai_computer_use_loop(
                     &ext,
-                    "你是运行在多智能体管理台中的直连单聊助手，可使用桌面工具协助用户操作电脑，并用清晰结构化的中文回复结果。",
+                    "Kamu adalah asisten chat langsung di MuseAIX yang dapat memakai alat desktop untuk membantu pengguna mengoperasikan komputer. Sampaikan hasil dengan struktur yang jelas. Selalu balas mengikuti bahasa pengguna: bila pengguna menulis Bahasa Indonesia, balas dalam Bahasa Indonesia; jangan beralih ke bahasa lain kecuali diminta.",
                     &prompt_to_send,
                     &attachments,
                     &cu_settings,
@@ -1380,7 +1380,7 @@ impl SessionManager {
                 }
                 crate::group_transport::execute_openai_api_turn_with_attachments(
                   &ext,
-                  "你是运行在多智能体管理台中的直连单聊助手，请使用清晰结构化的中文或用户语言直接回复。",
+                  "Kamu adalah asisten chat langsung di MuseAIX. Balas langsung dengan struktur yang jelas. Selalu balas mengikuti bahasa pengguna: bila pengguna menulis Bahasa Indonesia, balas dalam Bahasa Indonesia; jangan beralih ke bahasa lain kecuali diminta.",
                   &prompt_to_send,
                   &attachments,
                   |partial| {
@@ -2207,7 +2207,7 @@ impl SessionManager {
       };
       let mut ctx_prompt = if key.provider_id.is_muse() || key.provider_id.is_external() {
         let base_p = if prompt.is_empty() && !retry_atts.is_empty() {
-          "请查看并处理我上传的附件。"
+          "Lihat dan proses lampiran yang saya unggah."
         } else {
           prompt.as_str()
         };
@@ -2230,7 +2230,7 @@ impl SessionManager {
         let note_prefix = note_agent::build_note_index_prompt(&locked.store.notes);
         let base_user = ctx_prompt.take().unwrap_or_else(|| {
           if prompt.is_empty() && !retry_atts.is_empty() {
-            "请查看并处理我上传的附件。".to_string()
+            "Lihat dan proses lampiran yang saya unggah.".to_string()
           } else {
             prompt.clone()
           }
@@ -2243,7 +2243,7 @@ impl SessionManager {
           crate::desktop_tools::reset_chat_desktop_session(&chat_key);
           let base_user = ctx_prompt.take().unwrap_or_else(|| {
             if prompt.is_empty() && !retry_atts.is_empty() {
-              "请查看并处理我上传的附件。".to_string()
+              "Lihat dan proses lampiran yang saya unggah.".to_string()
             } else {
               prompt.clone()
             }
@@ -2255,7 +2255,7 @@ impl SessionManager {
       if let Some(ref attach_note) = retry_cached_attach_note {
         let base_user = ctx_prompt.take().unwrap_or_else(|| {
           if prompt.is_empty() && !retry_atts.is_empty() {
-            "请查看并处理我上传的附件。".to_string()
+            "Lihat dan proses lampiran yang saya unggah.".to_string()
           } else {
             prompt.clone()
           }

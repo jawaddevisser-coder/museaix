@@ -436,7 +436,8 @@ impl SessionManager {
         crate::providers::sync_custom_providers(&locked.store.custom_providers);
       }
 
-      for tpl in payload.prompt_templates {
+      for mut tpl in payload.prompt_templates {
+        crate::storage::localize_builtin_prompt_templates(std::slice::from_mut(&mut tpl));
         if tpl.id.trim().is_empty()
           || tpl.shortcut.trim().is_empty()
           || tpl.title.trim().is_empty()

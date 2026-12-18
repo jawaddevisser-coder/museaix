@@ -1280,6 +1280,33 @@ pub fn default_prompt_templates() -> Vec<PromptTemplate> {
   ]
 }
 
+/// Template bawaan versi lama tersimpan di data pengguna dalam Bahasa Mandarin;
+/// terjemahan Tugas 1 hanya berlaku untuk instalasi baru. Ganti template bawaan
+/// yang masih persis versi Mandarin lama (id + judul + isi cocok) dengan versi
+/// Bahasa Indonesia. Template yang sudah diubah pengguna tidak disentuh.
+pub fn localize_builtin_prompt_templates(templates: &mut [PromptTemplate]) -> bool {
+  const LEGACY: [(&str, &str, &str); 4] = [
+    ("builtin-sum", "总结核心要点", "请用条理清晰的分点方式总结以上内容的核心结论、关键数据与待办事项：\n"),
+    ("builtin-tr", "中英专业翻译", "请将以下内容自然准确地翻译为简体中文（如原文已是中文则译为地道英文），保留专业术语：\n"),
+    ("builtin-code", "代码审查与优化", "请审查以下代码或报错信息，指出潜在 bug、性能隐患并给出直接可运行的修改方案：\n"),
+    ("builtin-polish", "润色与精简表达", "请在不改变原意的前提下润色以下文案，使表达更简洁、专业且重点突出：\n"),
+  ];
+  let defaults = default_prompt_templates();
+  let mut changed = false;
+  for tpl in templates.iter_mut() {
+    if let Some((id, title, content)) = LEGACY.iter().find(|(id, _, _)| *id == tpl.id) {
+      if tpl.title == *title && tpl.content == *content {
+        if let Some(new) = defaults.iter().find(|d| d.id == *id) {
+          tpl.title = new.title.clone();
+          tpl.content = new.content.clone();
+          changed = true;
+        }
+      }
+    }
+  }
+  changed
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CustomProviderRecord {
@@ -2911,11 +2938,14 @@ fn migrate_from_value(root: impl std::borrow::Borrow<Value>) -> Result<(Accounts
     .and_then(|v| serde_json::from_value::<Vec<ProxyPool>>(v.clone()).ok())
     .unwrap_or_default();
 
-  let prompt_templates = root
+  let mut prompt_templates = root
     .get("promptTemplates")
     .or_else(|| root.get("prompt_templates"))
     .and_then(|v| serde_json::from_value::<Vec<PromptTemplate>>(v.clone()).ok())
     .unwrap_or_else(default_prompt_templates);
+  if localize_builtin_prompt_templates(&mut prompt_templates) {
+    dirty = true;
+  }
 
   let mut seen_note_ids = std::collections::HashSet::new();
   let mut notes: Vec<NoteRecord> = root
@@ -3300,6 +3330,37 @@ mod tests {
     assert_eq!(store.settings.webdav.auto_push_interval_mins, 5);
     assert!(store.settings.webdav.auto_include_proxy);
     assert_eq!(store.settings.webdav.sync_passphrase, "secret");
+  }
+
+  #[test]
+  fn localize_builtin_prompt_templates_replaces_legacy_mandarin_only() {
+    let mut templates = vec![
+      PromptTemplate {
+        id: "builtin-sum".to_string(),
+        shortcut: "sum".to_string(),
+        title: "总结核心要点".to_string(),
+        content: "请用条理清晰的分点方式总结以上内容的核心结论、关键数据与待办事项：\n".to_string(),
+      },
+      PromptTemplate {
+        id: "builtin-tr".to_string(),
+        shortcut: "tr".to_string(),
+        title: "Judul ubahan pengguna".to_string(),
+        content: "Isi ubahan pengguna".to_string(),
+      },
+      PromptTemplate {
+        id: "p1".to_string(),
+        shortcut: "tldr".to_string(),
+        title: "一句话总结".to_string(),
+        content: "请总结：".to_string(),
+      },
+    ];
+    assert!(localize_builtin_prompt_templates(&mut templates));
+    assert_eq!(templates[0].title, "Rangkum poin inti");
+    assert!(templates[0].content.starts_with("Rangkum kesimpulan inti"));
+    // Template bawaan yang sudah diubah pengguna dan template buatan pengguna utuh.
+    assert_eq!(templates[1].title, "Judul ubahan pengguna");
+    assert_eq!(templates[2].title, "一句话总结");
+    assert!(!localize_builtin_prompt_templates(&mut templates));
   }
 
   #[test]
