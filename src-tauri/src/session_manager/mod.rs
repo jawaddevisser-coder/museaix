@@ -1261,6 +1261,110 @@ impl SessionManager {
     });
   }
 
+  /// Approval notification watcher (all platforms, incl. Android).
+  ///
+  /// An approval card ("Needs approval" / "A task needs review") lives
+  /// inside the account's web session; nothing in the WebView raises a
+  /// native notification for it, and the webview reply-notify watcher
+  /// below is desktop-only. This watcher polls the same read-only pending-
+  /// approvals endpoint the auto-approve watcher uses (GET /approvals
+  /// via `protocol_muse::poll_pending_approvals`) for every signed-in
+  /// Muse account and posts one system notification + Notification
+  /// Center entry per newly-seen approval. It NEVER decides an
+  /// approval; tapping still happens in the session, by the user.
+  ///
+  /// Honest limits: it only runs while the MuseAIX process is alive
+  /// (no FCM/push, no foreground service), so if Android kills the app
+  /// the notification waits until the app is opened again. Gated by the
+  /// existing reply-notification setting.
+  fn start_approval_notify_watcher(self: &Arc<Self>, app: AppHandle) {
+    let mgr = Arc::clone(self);
+    tauri::async_runtime::spawn(async move {
+      // (account uuid, approval id) already notified; pruned to the
+      // approvals still pending so a re-appearing id notifies again.
+      let mut notified: HashSet<(String, String)> = HashSet::new();
+      loop {
+        tokio::time::sleep(std::time::Duration::from_secs(30)).await;
+        let targets: Vec<(AccountKey, String, Option<Url>)> = {
+          let locked = mgr.inner.lock().await;
+          if !locked.store.settings.reply_notification_enabled {
+            notified.clear();
+            continue;
+          }
+          let mut out = Vec::new();
+          for acc in &locked.store.accounts {
+            if !acc.provider_id.is_muse() || acc.auth_state != AuthState::Authenticated {
+              continue;
+            }
+            if let Ok(proxy) = Self::resolve_account_effective_proxy(&locked.store, acc) {
+              out.push((
+                AccountKey {
+                  provider_id: acc.provider_id.clone(),
+                  uuid: acc.uuid.clone(),
+                },
+                acc.alias.clone(),
+                proxy,
+              ));
+            }
+          }
+          out
+        };
+        let mut still_pending: HashSet<(String, String)> = HashSet::new();
+        for (key, alias, proxy_url) in targets {
+          let cookie_header = mgr
+            .read_protocol_cookie_header_for_key(&app, &key)
+            .await
+            .unwrap_or_default();
+          if cookie_header.trim().is_empty() {
+            continue;
+          }
+          let pending = match crate::protocol_muse::poll_pending_approvals(
+            proxy_url.as_ref(),
+            &cookie_header,
+          )
+          .await
+          {
+            Ok(p) => p,
+            Err(_) => continue,
+          };
+          for req in pending {
+            let dedupe_key = (key.uuid.clone(), req.approval_id.clone());
+            still_pending.insert(dedupe_key.clone());
+            if !notified.insert(dedupe_key) {
+              continue;
+            }
+            let body = req
+              .display_hint
+              .as_deref()
+              .map(str::trim)
+              .filter(|s| !s.is_empty())
+              .map(|s| s.chars().take(160).collect::<String>())
+              .unwrap_or_else(|| {
+                mgr
+                  .notification_text(
+                    "Ada tugas yang menunggu persetujuanmu",
+                    "A task needs your approval",
+                  )
+                  .to_string()
+              });
+            mgr
+              .notify_ai_reply(
+                &app,
+                "approval",
+                format!("Muse · {alias}"),
+                body,
+                Some(key.provider_id.as_str().to_string()),
+                Some(key.uuid.clone()),
+                None,
+              )
+              .await;
+          }
+        }
+        notified.retain(|k| still_pending.contains(k));
+      }
+    });
+  }
+
   #[cfg(desktop)]
   fn start_webview_reply_notify_watcher(self: &Arc<Self>, app: AppHandle) {
     let mgr = Arc::clone(self);
@@ -2370,6 +2474,7 @@ impl SessionManager {
     }
 
     self.start_webview_auto_approve_watcher(app.clone());
+    self.start_approval_notify_watcher(app.clone());
     self.retry_pending_cleanups(app).await;
     {
       let webdav_cfg = {

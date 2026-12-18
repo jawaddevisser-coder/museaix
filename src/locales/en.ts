@@ -1525,6 +1525,7 @@ export const english = {
   "群聊回复": "Group reply",
   "直聊回复": "Direct reply",
   "账号提醒": "Account alert",
+  "等待批准": "Approval needed",
   "发现新版本，点击查看更新": "A new version is available, tap to view the update",
   "Slot Keeper 后台保活检查（Android）": "Slot Keeper background account check (Android)",
   "开启 Slot Keeper（默认关闭，需手动开启）": "Enable Slot Keeper (off by default, opt-in)",

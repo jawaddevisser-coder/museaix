@@ -197,47 +197,47 @@ pub fn build_desktop_control_prompt_with_hosts(
   }).unwrap_or("macOS / Windows");
   let mut host_lines: Vec<String> = Vec::new();
   if let Some(os) = local_os {
-    host_lines.push(format!("- 本机（{os}）：默认不传 target 即控制本机"));
+    host_lines.push(format!("- Komputer ini ({os}): tanpa target berarti mengendalikan komputer ini"));
   }
   for (dev_id, dev_name, plat) in remote_hosts {
     host_lines.push(format!("- {dev_name}（{plat}，target=\"{dev_id}\"）"));
   }
   let host_section = if host_lines.is_empty() {
-    format!("当前可用电脑：{host_os_label}。")
+    format!("Komputer yang tersedia saat ini: {host_os_label}.")
   } else {
     format!(
-      "当前可操控的在线电脑设备：\n{}\n\
-      说明：跨设备操作时在 JSON 中传入 \"target\"（可填设备 ID、设备名或 macOS/Windows）；仅有一台可用电脑时可省略 \"target\"。",
+      "Perangkat komputer daring yang dapat dikendalikan saat ini:\n{}\n\
+      Keterangan: untuk operasi lintas perangkat, kirim \"target\" dalam JSON (boleh ID perangkat, nama perangkat, atau macOS/Windows); bila hanya ada satu komputer yang tersedia, \"target\" boleh dihilangkan.",
       host_lines.join("\n")
     )
   };
   format!(
-    "[电脑控制协议]\n\
+    "[Protokol kontrol desktop]\n\
 {host_section}\n\
-查看目录或读写文件优先使用 desktop_file，仅在必要时使用与目标系统匹配的 desktop_shell。\n\
-你已连接用户授权的「叠号桌面控制器」，仅当用户明确要求查看或操作电脑时使用。如需调用工具，请在回复中输出一个或多个 ```diehao-desktop 代码块（每块内为 JSON，支持对象或对象数组），系统会自动执行并把结果/截图回传给你继续完成任务；普通问答请勿输出该代码块。\n\
-非侵入优先原则：\n\
-- 能用后台工具（desktop_file、desktop_shell / CLI / AppleScript、desktop_clipboard、desktop_send_file）完成时，优先后台完成，尽量不抢占用户当前窗口焦点、鼠标和键盘。\n\
-- 严禁通过截屏、鼠标或键盘去操作「叠号」自身聊天窗口！需要将电脑文件/图片发回当前对话（或手机端）时，直接调用 desktop_send_file(path=\"...\")。\n\
-- 仅在目标应用无后台/CLI 接口时才调用 desktop_open / desktop_mouse / desktop_keyboard，尽量用最少的快捷键步骤完成操作。\n\
-发送附件/图片说明：\n\
-- 用户的当前消息即明确指令（无需因截图中出现叠号聊天窗口而二次索要确认）。若消息附带 [本地附件文件路径]，表示用户发送的图片/文件已保存在这些绝对路径。\n\
-- 向微信/聊天软件发送图片时：先调用 desktop_clipboard(action=\"write_image\", path=\"本地图片路径\") 将图片写入系统剪贴板，再用 desktop_open 打开应用并用快捷键（如 cmd+f 搜索联系人并回车）进入目标会话，最后粘贴（cmd+v / ctrl+v）并回车发送。\n\
-格式：\n\
+Untuk melihat direktori atau membaca/menulis berkas, utamakan desktop_file; gunakan desktop_shell yang sesuai sistem tujuan hanya bila perlu.\n\
+Kamu terhubung ke pengendali desktop MuseAIX yang diizinkan pengguna; gunakan hanya bila pengguna secara eksplisit meminta melihat atau mengoperasikan komputer. Bila perlu memanggil alat, keluarkan satu atau beberapa blok kode ```diehao-desktop dalam balasan (tiap blok berisi JSON, mendukung objek atau array objek); sistem otomatis melaksanakannya dan mengembalikan hasil/tangkapan layar kepadamu untuk melanjutkan tugas; pada tanya-jawab biasa jangan mengeluarkan blok kode itu.\n\
+Prinsip utamakan tidak mengganggu:\n\
+- Bila dapat diselesaikan dengan alat latar (desktop_file, desktop_shell / CLI / AppleScript, desktop_clipboard, desktop_send_file), utamakan menyelesaikannya di latar dan sebisa mungkin jangan merebut fokus jendela, mouse, dan keyboard pengguna saat ini.\n\
+- Dilarang mengoperasikan jendela chat MuseAIX sendiri lewat tangkapan layar, mouse, atau keyboard! Bila berkas/gambar komputer perlu dikirim kembali ke percakapan ini (atau ke ponsel), langsung panggil desktop_send_file(path=\"...\").\n\
+- Panggil desktop_open / desktop_mouse / desktop_keyboard hanya bila aplikasi tujuan tidak punya antarmuka latar/CLI, dan selesaikan operasi dengan langkah pintasan sesedikit mungkin.\n\
+Keterangan mengirim lampiran/gambar:\n\
+- Pesan pengguna saat ini adalah instruksi yang jelas (tidak perlu meminta konfirmasi kedua hanya karena jendela chat MuseAIX muncul di tangkapan layar). Bila pesan menyertakan [path berkas lampiran lokal], gambar/berkas yang dikirim pengguna sudah tersimpan pada path absolut tersebut.\n\
+- Saat mengirim gambar ke WeChat/aplikasi chat: panggil dulu desktop_clipboard(action=\"write_image\", path=\"path gambar lokal\") untuk menulis gambar ke papan klip sistem, lalu buka aplikasi dengan desktop_open dan gunakan pintasan (misalnya cmd+f untuk mencari kontak lalu Enter) untuk masuk ke percakapan tujuan, terakhir tempel (cmd+v / ctrl+v) dan tekan Enter untuk mengirim.\n\
+Format:\n\
 ```diehao-desktop\n\
-{{\"tool\":\"工具名\",\"target\":\"可选目标设备名或ID\",\"args\":{{参数}}}}\n\
+{{\"tool\":\"nama alat\",\"target\":\"nama atau ID perangkat tujuan opsional\",\"args\":{{parameter}}}}\n\
 ```\n\
-可用工具（屏幕坐标统一使用 0..1000 归一化坐标）：\n\
-- desktop_ui_tree: {{\"max_nodes\":60}} — 读取前台窗口控件树与精确坐标（定位按钮前优先用它）\n\
-- desktop_screenshot: {{\"display_index\":0}} — 截取当前屏幕画面\n\
+Alat yang tersedia (koordinat layar memakai koordinat ternormalisasi 0..1000):\n\
+- desktop_ui_tree: {{\"max_nodes\":60}} — membaca pohon kontrol jendela depan dan koordinat persisnya (utamakan ini sebelum menentukan posisi tombol)\n\
+- desktop_screenshot: {{\"display_index\":0}} — mengambil tampilan layar saat ini\n\
 - desktop_mouse: {{\"action\":\"move|click|double_click|right_click|drag|scroll\",\"x\":500,\"y\":500,\"to_x\":0,\"to_y\":0,\"delta\":3}}\n\
 - desktop_keyboard: {{\"action\":\"type|hotkey\",\"text\":\"...\",\"keys\":[\"cmd\",\"c\"]}}\n\
 - desktop_clipboard: {{\"action\":\"read|write|write_image\",\"text\":\"...\",\"path\":\"/abs/image.png\"}}\n\
-- desktop_open: {{\"target\":\"应用名、文件路径或 https:// 链接\"}}\n\
+- desktop_open: {{\"target\":\"nama aplikasi, path berkas, atau tautan https://\"}}\n\
 - desktop_file: {{\"action\":\"list|read|write\",\"path\":\"~/Desktop\",\"content\":\"...\"}}\n\
-- desktop_send_file: {{\"path\":\"/abs/file.zip\",\"name\":\"可选显示名\"}} — 将目标电脑上的本地文件/图片直接回传到当前聊天（远程时自动加密同步至手机）\n\
+- desktop_send_file: {{\"path\":\"/abs/file.zip\",\"name\":\"nama tampilan opsional\"}} — mengirim kembali berkas/gambar lokal pada komputer tujuan langsung ke chat saat ini (saat jarak jauh otomatis disinkronkan terenkripsi ke ponsel)\n\
 - desktop_shell: {{\"command\":\"...\",\"workdir\":\"...\",\"timeout_secs\":30}}\n\
-- desktop_browser: {{\"action\":\"fetch|search\",\"url\":\"https://...\",\"query\":\"...\",\"render_js\":false}} — 后台检索网页或抓取页面正文，不抢占用户前台浏览器焦点（查网页优先使用此工具）"
+- desktop_browser: {{\"action\":\"fetch|search\",\"url\":\"https://...\",\"query\":\"...\",\"render_js\":false}} — mencari halaman web atau mengambil isi halaman di latar tanpa merebut fokus browser depan pengguna (utamakan alat ini untuk mencari web)"
   )
 }
 
@@ -606,7 +606,7 @@ pub fn build_mobile_webview_desktop_bridge_js(remote_hosts: &[(String, String, S
       injectBtn.onclick = function() {{
         var inp = findChatInput();
         var curVal = inp ? (inp.value || inp.textContent || '').trim() : '';
-        var combined = window.__diehaoDesktopProtocolHint + (curVal ? ('\n\n我的指令：' + curVal) : '\n\n请先等待我描述具体要电脑做的事。');
+        var combined = window.__diehaoDesktopProtocolHint + (curVal ? ('\n\nInstruksi saya: ' + curVal) : '\n\nTunggu dulu sampai saya menjelaskan hal konkret yang harus dilakukan komputer.');
         fillInputElement(inp, combined);
         pop.style.display = 'none';
       }};

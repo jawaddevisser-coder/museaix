@@ -113,7 +113,7 @@ impl SessionManager {
           Some(fb.to_string())
         } else {
           let clipped: String = att.content.trim().chars().take(6000).collect();
-          let header = stage_instruction.unwrap_or("请完整阅读以下附加资料并给出回答：");
+          let header = stage_instruction.unwrap_or("Baca bahan tambahan berikut secara lengkap lalu berikan jawaban:");
           Some(format!("{header}\n\n[{}]\n{clipped}", att.filename))
         }
       }
@@ -159,7 +159,7 @@ impl SessionManager {
     {
       let notes = user_uploads
         .iter()
-        .map(|u| format!("[用户附件: {} ({}, {} bytes)]", u.name, u.mime_type, u.size))
+        .map(|u| format!("[Lampiran pengguna: {} ({}, {} byte)]", u.name, u.mime_type, u.size))
         .collect::<Vec<_>>()
         .join("\n");
       format!("{}\n\n{notes}", base_prompt.trim())
@@ -714,7 +714,7 @@ impl SessionManager {
           proxy.as_ref(),
           &cookie_header,
           tz.as_deref(),
-          "请只回复两个字母：OK",
+          "Balas hanya dua huruf: OK",
           &[],
           None,
           None,
@@ -754,7 +754,7 @@ impl SessionManager {
           proxy.as_ref(),
           &cookie_all,
           tz.as_deref(),
-          "请只回复两个字母：OK",
+          "Balas hanya dua huruf: OK",
           None,
           None,
         )
@@ -774,7 +774,7 @@ impl SessionManager {
         let reply = crate::protocol_xiaodou::send_and_stream_reply(
           proxy.as_ref(),
           &cookie_all,
-          "请只回复两个字母：OK",
+          "Balas hanya dua huruf: OK",
           false,
           None,
           None,
@@ -792,7 +792,7 @@ impl SessionManager {
           &dot_pdir,
           proxy.as_ref(),
           &cookie_header,
-          "请只回复两个字母：OK",
+          "Balas hanya dua huruf: OK",
           None,
           None,
         )
@@ -804,7 +804,7 @@ impl SessionManager {
         let reply = crate::protocol_muse::send_and_stream_reply(
           proxy.as_ref(),
           &cookie_header,
-          "请只回复两个字母：OK",
+          "Balas hanya dua huruf: OK",
           &[],
           None,
         )
@@ -1332,7 +1332,7 @@ impl SessionManager {
               .iter()
               .map(|(att, path)| {
                 format!(
-                  "[用户附加本地文件: {} ({}, {})]",
+                  "[Berkas lokal tambahan pengguna: {} ({}, {})]",
                   path.display(),
                   att.name,
                   att.mime_type
@@ -2287,9 +2287,9 @@ impl SessionManager {
     let is_hark = member_key.provider_id.is_hark();
     if completed.is_empty() {
       let instruction = if is_hark {
-        "请针对「当前问题」给出清晰完整的初始方案与关键依据，请直接在回复正文完整输出内容，不要省略。"
+        "Berikan rencana awal yang jelas dan lengkap beserta dasar utamanya untuk «Pertanyaan saat ini»; keluarkan isinya secara lengkap langsung di badan balasan, jangan disingkat."
       } else {
-        "请针对「当前问题」给出清晰完整的初始方案与关键依据。"
+        "Berikan rencana awal yang jelas dan lengkap beserta dasar utamanya untuk «Pertanyaan saat ini»."
       };
       return (instruction.to_string(), None, None);
     }
@@ -2299,11 +2299,11 @@ impl SessionManager {
       .enumerate()
       .map(|(index, (speaker, text))| {
         let clean_label = if is_hark {
-          format!("草稿要点{}", index + 1)
+          format!("Poin draf {}", index + 1)
         } else if speaker.contains('@') {
-          format!("阶段{}初稿", index + 1)
+          format!("Draf tahap {}", index + 1)
         } else {
-          format!("前稿（{speaker}）")
+          format!("Draf sebelumnya ({speaker})")
         };
         format!("### {clean_label}\n{}", text.trim())
       })
@@ -2311,10 +2311,10 @@ impl SessionManager {
       .join("\n\n");
     let is_final = stage_label == Some("综合定稿");
     let format_with_body = |body: &str| match (is_hark, is_final) {
-      (true, true) => format!("请结合以下待完善方案与修改建议，为我整理输出最终可直接落地的完整结论，请直接在回复正文完整输出内容，不要省略：\n{body}"),
-      (true, false) => format!("以下是一份待完善的方案要点，请直接为我指出其中的漏洞、边界风险与遗漏并给出具体修改建议，请直接在回复正文完整输出内容，不要省略：\n{body}"),
-      (false, true) => format!("请结合以下初稿与审阅意见，整合输出最终可直接落地的完整结论：\n{body}"),
-      (false, false) => format!("请检查以下初稿中的漏洞、边界风险与遗漏，并给出具体修正建议：\n{body}"),
+      (true, true) => format!("Gabungkan rencana yang perlu disempurnakan dan saran perbaikan berikut, lalu susun kesimpulan akhir yang lengkap dan langsung dapat diterapkan; keluarkan isinya secara lengkap langsung di badan balasan, jangan disingkat:\n{body}"),
+      (true, false) => format!("Berikut poin rencana yang perlu disempurnakan; tunjukkan langsung celah, risiko batas, dan kekurangannya, lalu berikan saran perbaikan yang konkret; keluarkan isinya secara lengkap langsung di badan balasan, jangan disingkat:\n{body}"),
+      (false, true) => format!("Gabungkan draf awal dan masukan tinjauan berikut, lalu keluarkan kesimpulan akhir yang lengkap dan langsung dapat diterapkan:\n{body}"),
+      (false, false) => format!("Periksa celah, risiko batas, dan kekurangan draf awal berikut, lalu berikan saran perbaikan yang konkret:\n{body}"),
     };
 
     let char_count = full_prev_summary.chars().count();
@@ -2324,14 +2324,14 @@ impl SessionManager {
 
     let filename = format!("review-stage-{}.md", completed.len());
     let attachment_note = match (is_hark, is_final) {
-      (true, true) => format!("请完整阅读我附带的 `{filename}` 文档（内含前期方案与修改建议），为我整理输出最终可直接落地的完整结论，请直接在回复正文完整输出内容，不要省略。"),
-      (true, false) => format!("请完整阅读我附带的 `{filename}` 文档（内含待完善的方案要点），直接为我指出其中的漏洞、边界风险与遗漏并给出具体修改建议，请直接在回复正文完整输出内容，不要省略。"),
-      (false, true) => format!("请完整阅读附件 `{filename}` 中的初稿与审阅意见，整合输出最终可直接落地的完整结论。"),
-      (false, false) => format!("请完整阅读附件 `{filename}` 中的前期方案内容，检查其中的漏洞、边界风险与遗漏，并给出具体修正建议。"),
+      (true, true) => format!("Baca dokumen `{filename}` yang saya lampirkan secara lengkap (berisi rencana sebelumnya dan saran perbaikan), lalu susun kesimpulan akhir yang lengkap dan langsung dapat diterapkan; keluarkan isinya secara lengkap langsung di badan balasan, jangan disingkat."),
+      (true, false) => format!("Baca dokumen `{filename}` yang saya lampirkan secara lengkap (berisi poin rencana yang perlu disempurnakan), tunjukkan langsung celah, risiko batas, dan kekurangannya, lalu berikan saran perbaikan yang konkret; keluarkan isinya secara lengkap langsung di badan balasan, jangan disingkat."),
+      (false, true) => format!("Baca draf awal dan masukan tinjauan dalam lampiran `{filename}` secara lengkap, lalu keluarkan kesimpulan akhir yang lengkap dan langsung dapat diterapkan."),
+      (false, false) => format!("Baca isi rencana sebelumnya dalam lampiran `{filename}` secara lengkap, periksa celah, risiko batas, dan kekurangannya, lalu berikan saran perbaikan yang konkret."),
     };
     let mut fallback_body: String = full_prev_summary.chars().take(REVIEW_FALLBACK_CHAR_LIMIT).collect();
     if char_count > REVIEW_FALLBACK_CHAR_LIMIT {
-      fallback_body.push_str("\n...(后续超长内容已略)");
+      fallback_body.push_str("\n...(isi berikutnya yang terlalu panjang dihilangkan)");
     }
     (
       attachment_note,
@@ -2497,7 +2497,7 @@ impl SessionManager {
       let ts = now_ms();
       let snippet: String = reply_text.trim().chars().take(2000).collect();
       let relay_prompt = format!(
-        "请接力回应上一跳「{speaker_alias}」的协作结果：\n{snippet}"
+        "Tanggapi secara estafet hasil kolaborasi lompatan sebelumnya dari «{speaker_alias}»:\n{snippet}"
       );
       let mut spawned = Vec::with_capacity(next_targets.len());
       let previous_len = locked.store.group_chats[g_idx].messages.len();

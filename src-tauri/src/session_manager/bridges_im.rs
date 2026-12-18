@@ -127,7 +127,7 @@ impl SessionManager {
             ExternalAgentKind::OpenaiApi => {
               crate::group_transport::execute_openai_api_turn(
                 &ext,
-                "你是帮助用户分析当前网页并规划下一步操作的助手，请直接清晰回复。",
+                "Kamu adalah asisten yang membantu pengguna menganalisis halaman web saat ini dan merencanakan langkah berikutnya. Balas langsung dan jelas. Selalu balas mengikuti bahasa pengguna: bila pengguna menulis Bahasa Indonesia, balas dalam Bahasa Indonesia; jangan beralih ke bahasa lain kecuali diminta.",
                 prompt,
                 |partial| {
                   if let Some(ref tx) = progress_tx {

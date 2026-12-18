@@ -718,7 +718,7 @@
     );
     assert_eq!(
       sanitized,
-      "核心约束：低内存\n已有结论（议题：可以帮我做什么）\n- 观点1: 回复一\n- 观点2: 回复二\n- 备注: 保留"
+      "核心约束：低内存\nKesimpulan yang ada (Topik: 可以帮我做什么)\n- Poin 1: 回复一\n- Poin 2: 回复二\n- 备注: 保留"
     );
     let mut muse_healthy = make_test_account(
       ProviderId::muse(),
@@ -1042,9 +1042,9 @@
     let hark_ctx = SessionManager::sanitize_shared_context_for_hark(
       "[本轮结论汇总 · API方案]\n- a@gmail.com: 使用 REST\n- 约束: 低内存",
     );
-    assert!(hark_ctx.contains("背景要点（API方案）："));
+    assert!(hark_ctx.contains("Poin latar (API方案):"));
     assert!(hark_ctx.contains("- 使用 REST"));
-    assert!(!hark_ctx.contains("观点1"));
+    assert!(!hark_ctx.contains("Poin 1"));
   }
 
   #[tokio::test]

@@ -347,6 +347,7 @@ impl Reader<'_> {
       notifications: reader.collection("notifications", "")?,
       account_groups: reader.collection("account_groups", "")?,
     };
+    localize_builtin_prompt_templates(&mut store.prompt_templates);
     for pool in &mut store.proxy_pools {
       pool.subscription_nodes = reader.collection("proxy_nodes", &pool.id)?;
     }

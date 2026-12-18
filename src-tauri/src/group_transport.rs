@@ -547,7 +547,7 @@ fn prune_old_screenshots(messages: &mut [Value], keep_latest: usize) {
   for idx in &screenshot_indices[..drop_count] {
     messages[*idx] = serde_json::json!({
       "role": "user",
-      "content": "[历史屏幕截图已省略，如需最新画面请重新调用 desktop_screenshot]"
+      "content": "[Tangkapan layar lama dihilangkan; panggil desktop_screenshot lagi bila perlu tampilan terbaru]"
     });
   }
 }
@@ -588,20 +588,20 @@ where
     "Linux"
   };
   let base_sys = if system_prompt.trim().is_empty() {
-    "你是运行在「叠号」中的桌面智能控制助手。"
+    "Kamu adalah asisten kontrol desktop cerdas di MuseAIX. Selalu balas mengikuti bahasa pengguna: bila pengguna menulis Bahasa Indonesia, balas dalam Bahasa Indonesia; jangan beralih ke bahasa lain kecuali diminta."
   } else {
     system_prompt.trim()
   };
   let full_sys = format!(
-    "{base_sys}\n\n当前操作系统：{os_label}。\n\
-    你可以使用桌面控制工具操作当前电脑。关键规范：\n\
-    1. 所有屏幕坐标均使用 0..1000 归一化坐标（左上角 0,0；右下角 1000,1000）。\n\
-    2. 非侵入优先：凡是能通过后台工具（desktop_browser、desktop_file、desktop_shell / CLI / AppleScript、desktop_clipboard 或已挂载的 MCP 扩展工具）完成的任务，优先后台完成，避免抢占用户当前鼠标、键盘与窗口焦点；仅在目标应用没有后台/CLI 接口时再使用 desktop_open / desktop_mouse / desktop_keyboard，并尽量用快捷键以最少步骤完成。\n\
-    3. 定位窗口按钮/输入框前，优先调用 desktop_ui_tree 获取原生控件树与精确坐标；需要视觉确认或控件树不足时再调用 desktop_screenshot。\n\
-    4. 查找网页文档、下载链接或搜索信息优先调用 desktop_browser（完全后台不弹窗）；目录浏览与文件读写优先使用 desktop_file，仅在必要时使用与 {os_label} 匹配的 desktop_shell 命令。\n\
-    5. 严禁通过截屏、鼠标或键盘去操作「叠号」自身聊天窗口！当用户（包含手机端远程对话）要求把电脑上的本地文件、压缩包或图片发回给用户时，直接调用 desktop_send_file(path=\"...\") 原生工具即可，系统会自动把该文件/图片作为消息附件回传到当前对话（并自动加密同步至手机端）。\n\
-    6. 用户在当前聊天消息中发出的指令和附带的 [本地附件文件路径] 均已获得明确授权；不要仅因截图中看到叠号自身窗口而向用户重复确认。仅当要把文件发送到**微信等第三方软件**时，才使用 desktop_clipboard / desktop_open / 快捷键粘贴发送。\n\
-    7. 每次仅执行必要动作，完成后直接给出最终结果，不要复述工具调用轨迹。"
+    "{base_sys}\n\nSistem operasi saat ini: {os_label}.\n\
+    Kamu dapat memakai alat kontrol desktop untuk mengoperasikan komputer ini. Aturan penting:\n\
+    1. Semua koordinat layar memakai koordinat ternormalisasi 0..1000 (kiri atas 0,0; kanan bawah 1000,1000).\n\
+    2. Utamakan cara tidak mengganggu: tugas yang bisa diselesaikan lewat alat latar (desktop_browser, desktop_file, desktop_shell / CLI / AppleScript, desktop_clipboard, atau alat ekstensi MCP terpasang) selesaikan di latar, jangan merebut mouse, keyboard, dan fokus jendela pengguna; hanya bila aplikasi tujuan tidak punya antarmuka latar/CLI gunakan desktop_open / desktop_mouse / desktop_keyboard, dan utamakan pintasan keyboard dengan langkah sesedikit mungkin.\n\
+    3. Sebelum menentukan posisi tombol/kolom isian jendela, utamakan desktop_ui_tree untuk pohon kontrol asli dan koordinat persis; gunakan desktop_screenshot hanya bila perlu konfirmasi visual atau pohon kontrol kurang.\n\
+    4. Mencari dokumen web, tautan unduhan, atau informasi utamakan desktop_browser (sepenuhnya latar, tanpa jendela muncul); jelajah direktori dan baca/tulis berkas utamakan desktop_file, gunakan perintah desktop_shell yang sesuai {os_label} hanya bila perlu.\n\
+    5. Dilarang mengoperasikan jendela chat MuseAIX sendiri lewat tangkapan layar, mouse, atau keyboard! Bila pengguna (termasuk dari chat jarak jauh di ponsel) meminta berkas lokal, arsip, atau gambar dari komputer dikirim kembali, langsung panggil alat asli desktop_send_file(path=\"...\"); sistem otomatis melampirkannya ke percakapan ini (dan menyinkronkannya terenkripsi ke ponsel).\n\
+    6. Instruksi pengguna pada pesan chat saat ini dan [path berkas lampiran lokal] yang menyertainya sudah mendapat izin jelas; jangan meminta konfirmasi ulang hanya karena jendela MuseAIX terlihat di tangkapan layar. Hanya bila berkas harus dikirim ke **aplikasi pihak ketiga seperti WeChat**, gunakan desktop_clipboard / desktop_open / tempel pintasan untuk mengirim.\n\
+    7. Lakukan hanya tindakan yang perlu setiap kali, sesudah selesai langsung beri hasil akhir, jangan mengulang jejak pemanggilan alat."
   );
 
   let mut messages: Vec<Value> = vec![
@@ -1457,7 +1457,7 @@ mod tests {
     );
     assert_eq!(
       messages[2]["content"].as_str(),
-      Some("[历史屏幕截图已省略，如需最新画面请重新调用 desktop_screenshot]")
+      Some("[Tangkapan layar lama dihilangkan; panggil desktop_screenshot lagi bila perlu tampilan terbaru]")
     );
     assert!(messages[3]["content"].is_array());
     assert!(messages[4]["content"].is_array());
