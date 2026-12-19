@@ -10712,6 +10712,17 @@ let cueRoleNameDraft = "";
 let cueRoleSessionDraft = "";
 let cueRolePromptDraft = "";
 
+// Token widget Muse ([[hatch_widget:...]]) hanya dirender sebagai kartu
+// pilihan di aplikasi Muse pemilik akun; di grup token itu sampai sebagai
+// teks mentah. Ganti dengan catatan terbaca saat render (display-only:
+// data pesan tersimpan dan logika pengiriman tidak diubah).
+function replaceWidgetTokensForDisplay(text: string): string {
+  return text.replace(
+    /\[\[hatch_widget:[^\]]*\]\]/g,
+    "[Kartu pilihan tersedia di aplikasi Muse pemilik akun]"
+  );
+}
+
 function stripNoteActionBlocksForDisplay(text: string): string {
   return text
     .replace(/```\s*(?:note_action|note-action|noteaction)\b[^\n]*\r?\n[\s\S]*?```/gi, "")
@@ -12340,7 +12351,7 @@ function renderMarkdownBlocks(segment: string, memberAliases: string[]): string 
 }
 
 function renderMessageTextWithMentions(content: string, memberAliases: string[]): string {
-  const normalized = content.replace(/\r\n/g, "\n");
+  const normalized = replaceWidgetTokensForDisplay(content).replace(/\r\n/g, "\n");
   const fenceRegex = /```([a-zA-Z0-9_.+-]*)[ \t]*\n([\s\S]*?)```/g;
   let out = "";
   let cursor = 0;
@@ -12367,7 +12378,7 @@ function renderMessageTextWithMentions(content: string, memberAliases: string[])
   } else if (tail) {
     out += renderMarkdownBlocks(tail, memberAliases);
   }
-  return out || renderPlainTextWithMentions(content, memberAliases);
+  return out || renderPlainTextWithMentions(normalized, memberAliases);
 }
 
 function formatReviewStageChain(labels: string[]): string {
