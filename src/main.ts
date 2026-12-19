@@ -2833,7 +2833,7 @@ function showInlineNotice(text: string): void {
 
 function scheduleDesktopNoticeDismiss(text: string): void {
   clearDesktopNoticeTimer();
-  const isErr = /失败|错误|异常|拒绝|无法|失效|超时|failed|error|denied|invalid|expired|timeout|forbidden/i.test(text);
+  const isErr = /失败|错误|异常|拒绝|无法|失效|超时|failed|error|denied|invalid|expired|timeout|forbidden|gagal|tidak bisa|tidak didukung/i.test(text);
   const delayMs = isErr ? 5000 : 2800;
   desktopNoticeTimer = window.setTimeout(() => {
     desktopNoticeTimer = undefined;
@@ -2863,7 +2863,7 @@ function renderDesktopNoticeToast(state: ManagerSnapshot): string {
   const rawText = state.notice?.trim();
   if (!rawText) return "";
   const text = tBackend(rawText);
-  const isErr = /失败|错误|异常|拒绝|无法|失效|超时|failed|error|denied|invalid|expired|timeout|forbidden/i.test(rawText);
+  const isErr = /失败|错误|异常|拒绝|无法|失效|超时|failed|error|denied|invalid|expired|timeout|forbidden|gagal|tidak bisa|tidak didukung/i.test(rawText);
   return `
     <div id="wx-top-toast" class="wx-top-toast ${isErr ? "is-error" : "is-info"}" role="status" aria-live="polite">
       <span class="wx-top-toast-dot" aria-hidden="true"></span>
@@ -22927,12 +22927,17 @@ async function bootstrap(): Promise<void> {
       void loadHistory(historyButton);
       return;
     }
-    const anchor = target?.closest<HTMLAnchorElement>("a.md-link[href], a.group-media-file[href], a.group-media-img-link[href], .group-media-doc-ops a[href], .modal-footer a.btn[href]");
+    // Semua anchor target=_blank http/https dibuka lewat browser eksternal:
+    // di WebView Tauri Android anchor seperti itu mati bila tidak diintercept.
+    // Anchor internal/tauri (href bukan http/https) tidak disentuh.
+    const anchor = target?.closest<HTMLAnchorElement>("a.md-link[href], a.group-media-file[href], a.group-media-img-link[href], .group-media-doc-ops a[href], .modal-footer a.btn[href], a[target=\"_blank\"][href]");
     if (!anchor) return;
     const href = anchor.getAttribute("href") ?? "";
     if (/^https?:\/\//i.test(href)) {
       ev.preventDefault();
-      void invoke("open_external_url", { url: href });
+      void invoke("open_external_url", { url: href }).catch((err) => {
+        showInlineNotice(`Gagal membuka tautan: ${String(err)}`);
+      });
     }
   });
 
