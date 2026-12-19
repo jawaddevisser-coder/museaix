@@ -937,8 +937,8 @@ pub async fn download_and_install_update(
 
 pub async fn open_external_url(app: &AppHandle, raw_url: &str) -> Result<(), String> {
   let parsed = Url::parse(raw_url.trim()).map_err(|_| "Alamat tautan tidak valid".to_string())?;
-  if parsed.scheme() != "https" {
-    return Err("Hanya tautan HTTPS yang didukung untuk dibuka".to_string());
+  if parsed.scheme() != "https" && parsed.scheme() != "http" {
+    return Err("Hanya tautan HTTP/HTTPS yang didukung untuk dibuka".to_string());
   }
 
   #[cfg(desktop)]

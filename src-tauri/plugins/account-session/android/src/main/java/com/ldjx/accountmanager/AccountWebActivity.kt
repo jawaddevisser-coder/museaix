@@ -2339,9 +2339,14 @@ class AccountWebActivity : AppCompatActivity() {
             return true
         }
         val allowed = AccountSessionCoordinator.hostMatchesAllowed(uri, spec.allowedHosts)
-        val downloadHint = shouldInterceptUrlAsDownload(uri, checkExtension = request.isRedirect || !allowed)
+        // Ekstensi file umum selalu dicek, termasuk di host yang diizinkan
+        // (mis. tautan .apk dari chat), supaya klik file jadi unduhan dan
+        // tidak mentok sebagai navigasi WebView. Halaman HTML biasa tidak
+        // terpengaruh karena hanya ekstensi daftar unduhan yang diintercept.
+        val downloadHint = shouldInterceptUrlAsDownload(uri, checkExtension = true)
         val sourceUrl = if (isPopup && popupOverlayRoot.visibility != View.VISIBLE) mainWebView?.url else view.url
-        val probeAttachment = !allowed && !downloadHint && uri.scheme.equals("https", ignoreCase = true) &&
+        val probeAttachment = !allowed && !downloadHint &&
+            (uri.scheme.equals("https", ignoreCase = true) || uri.scheme.equals("http", ignoreCase = true)) &&
             request.method == "GET" && (request.hasGesture() || request.isRedirect || isPopup) &&
             AccountSessionCoordinator.hostMatchesAllowed(sourceUrl?.let(Uri::parse), spec.allowedHosts)
         if (downloadHint || probeAttachment) {
@@ -2359,6 +2364,15 @@ class AccountWebActivity : AppCompatActivity() {
         }
         if (!allowed && isPopup) {
             destroyPopupWebView()
+        }
+        if (!allowed &&
+            !uri.scheme.equals("https", ignoreCase = true) &&
+            !uri.scheme.equals("http", ignoreCase = true)
+        ) {
+            showDownloadStatus(
+                text = "Skema tautan ini tidak didukung, jadi tidak dibuka.",
+                canOpen = false, showDir = false, isError = true, autoHide = true,
+            )
         }
         return !allowed
     }
@@ -2475,7 +2489,7 @@ class AccountWebActivity : AppCompatActivity() {
                 for (hop in 0 until 10) {
                     if (sessionGen != activeSessionGeneration.get()) return@execute
                     val scheme = currentUrl.protocol.lowercase()
-                    if (scheme != "https" && (probeAttachment || scheme != "http")) {
+                    if (scheme != "https" && scheme != "http") {
                         throw IllegalArgumentException(AccountSessionLanguage.text("不支持的下载地址协议", "Unsupported download URL protocol"))
                     }
                     val rawConn = if (downloadProxy != null) {
@@ -2529,6 +2543,9 @@ class AccountWebActivity : AppCompatActivity() {
                     !contentDisp?.substringBefore(';')?.trim().equals("attachment", ignoreCase = true) &&
                     !serverMime?.substringBefore(';')?.trim().equals("application/octet-stream", ignoreCase = true)
                 ) {
+                    // Bukan file unduhan: navigasi tadi sudah diblokir, jadi
+                    // jangan diam saja — buka halamannya di browser eksternal.
+                    openExternalBrowserFallback(sessionGen, spec, currentUrl.toString())
                     return@execute
                 }
                 val rawName = parseContentDispositionFilename(contentDisp)
@@ -2556,9 +2573,61 @@ class AccountWebActivity : AppCompatActivity() {
             } catch (t: Throwable) {
                 if (confirmedDownload) {
                     onDownloadFailed(sessionGen, t.message ?: AccountSessionLanguage.text("网络下载失败", "Network download failed"))
+                } else if (probeAttachment && sessionGen == activeSessionGeneration.get()) {
+                    // Probe gagal (mis. HTTP 403 tanpa cookie): navigasi sudah
+                    // diblokir, jadi serahkan ke browser eksternal, jangan diam.
+                    openExternalBrowserFallback(sessionGen, spec, rawUrl)
                 }
             } finally {
                 conn?.disconnect()
+            }
+        }
+    }
+
+    /**
+     * Fallback sesudah probe tautan eksternal menyimpulkan URL bukan file
+     * unduhan atau probe-nya gagal: buka URL http/https di browser eksternal.
+     * Skema lain ditolak dengan pesan. Bila akun memakai proxy, browser
+     * eksternal tidak dibuka otomatis (akan melewati proxy akun) dan
+     * pengguna diberi tahu alasannya.
+     */
+    private fun openExternalBrowserFallback(
+        sessionGen: Long,
+        spec: AndroidAccountSessionSpec,
+        rawUrl: String,
+    ) {
+        uiHandler.post {
+            if (isFinishing || isDestroyed || sessionGen != activeSessionGeneration.get()) return@post
+            val uri = runCatching { Uri.parse(rawUrl) }.getOrNull()
+            val scheme = uri?.scheme?.lowercase().orEmpty()
+            if (uri == null || (scheme != "https" && scheme != "http")) {
+                showDownloadStatus(
+                    text = "Skema tautan ini tidak didukung, jadi tidak dibuka.",
+                    canOpen = false, showDir = false, isError = true, autoHide = true,
+                )
+                return@post
+            }
+            if (!spec.proxyUrl.isNullOrBlank()) {
+                showDownloadStatus(
+                    text = "Tautan eksternal tidak dibuka otomatis karena akun ini memakai proxy.",
+                    canOpen = false, showDir = false, isError = true, autoHide = true,
+                )
+                return@post
+            }
+            val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+                addCategory(Intent.CATEGORY_BROWSABLE)
+            }
+            try {
+                startActivity(intent)
+                showDownloadStatus(
+                    text = "Tautan dibuka di browser eksternal.",
+                    canOpen = false, showDir = false, isError = false, autoHide = true,
+                )
+            } catch (_: Throwable) {
+                showDownloadStatus(
+                    text = "Gagal membuka tautan di browser eksternal. Tidak ada browser yang bisa membukanya.",
+                    canOpen = false, showDir = false, isError = true, autoHide = true,
+                )
             }
         }
     }
