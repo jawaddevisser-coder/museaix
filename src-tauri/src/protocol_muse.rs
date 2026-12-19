@@ -2804,6 +2804,28 @@ fn collect_muse_bracket_media_tags(text: &str) -> Vec<MuseMediaCandidate> {
   out
 }
 
+// Agen kadang menempel tautan file sebagai URL polos sandbox://workspace/...
+// (bukan markdown). Pindai bentuk itu juga supaya file-nya bisa diambil
+// dari daemon dan diteruskan sebagai media grup.
+fn collect_bare_daemon_refs(text: &str) -> Vec<MuseMediaCandidate> {
+  let mut out = Vec::new();
+  let mut seen: HashMap<String, usize> = HashMap::new();
+  let mut search_from = 0usize;
+  while let Some(rel) = text[search_from..].find("sandbox://") {
+    let start = search_from + rel;
+    let rest = &text[start..];
+    let end = rest
+      .find(|c: char| c.is_whitespace() || matches!(c, ')' | ']' | '"' | '\'' | '<' | '>' | '`'))
+      .unwrap_or(rest.len());
+    let target = rest[..end].trim_end_matches(['.', ',', ';', ':']);
+    if target.len() > "sandbox://".len() {
+      push_daemon_candidate_from_path(&mut out, &mut seen, target, None, None, None);
+    }
+    search_from = start + end.max(1);
+  }
+  out
+}
+
 fn collect_muse_media_recursive(
   node: &Value,
   depth: usize,
@@ -2875,6 +2897,9 @@ fn collect_muse_media_recursive(
             push_or_update_muse_candidate(out, seen, cand);
           }
           for cand in collect_muse_bracket_media_tags(txt) {
+            push_or_update_muse_candidate(out, seen, cand);
+          }
+          for cand in collect_bare_daemon_refs(txt) {
             push_or_update_muse_candidate(out, seen, cand);
           }
         }
@@ -3547,6 +3572,7 @@ async fn finalize_muse_reply_media(
 ) {
   let mut text_cands = collect_markdown_relative_daemon_images(&state.reply_text);
   text_cands.extend(collect_muse_bracket_media_tags(&state.reply_text));
+  text_cands.extend(collect_bare_daemon_refs(&state.reply_text));
   if !text_cands.is_empty() {
     resolve_muse_media_candidates(conn, proxy_url, cookie_header, text_cands, state).await;
   }

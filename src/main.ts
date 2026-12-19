@@ -10723,6 +10723,20 @@ function replaceWidgetTokensForDisplay(text: string): string {
   );
 }
 
+// Lampiran file agen (shown item di aplikasi Muse pemilik akun) tidak
+// selalu ikut terbawa relay grup: teksnya sampai, file-nya tidak. Bila
+// pesan anggota mengklaim melampirkan file tetapi tidak ada media dan
+// tidak ada tautan unduhan, tampilkan peringatan jujur di pesan itu.
+function attachmentClaimWarningHtml(content: string, mediaCount: number): string {
+  if (mediaCount > 0) return "";
+  const text = content || "";
+  if (/https?:\/\//i.test(text)) return "";
+  const claim =
+    /(kulampirkan|melampirkan|terlampir|lampiran|ini file|file-nya|file nya|attached|attachment|here is the file|here's the file)/i;
+  if (!claim.test(text)) return "";
+  return `<div class="group-msg-pending">[Peringatan: pesan ini menyebut lampiran file, tetapi file-nya tidak ikut terkirim ke grup. Minta pengirim mengirim link storage muse.ai/files atau melampirkan manual lewat tombol +.]</div>`;
+}
+
 function stripNoteActionBlocksForDisplay(text: string): string {
   return text
     .replace(/```\s*(?:note_action|note-action|noteaction)\b[^\n]*\r?\n[\s\S]*?```/gi, "")
@@ -12682,9 +12696,13 @@ function renderGroupMessagesHtml(
               activeGroup.id,
               msg
             );
+            const attachWarnHtml =
+              msg.status === "done"
+                ? attachmentClaimWarningHtml(displayGroupContent, mediaItems.length)
+                : "";
             const bodyContent =
               displayGroupContent.trim() || mediaHtml
-                ? `${displayGroupContent.trim() ? `<div class="group-msg-text md-rendered">${renderMessageTextWithMentions(displayGroupContent, memberAliases)}</div>` : ""}${mediaHtml}`
+                ? `${displayGroupContent.trim() ? `<div class="group-msg-text md-rendered">${renderMessageTextWithMentions(displayGroupContent, memberAliases)}</div>` : ""}${mediaHtml}${attachWarnHtml}`
                 : hasNoteActions
                   ? ""
                   : msg.status === "queued"
